@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from . import llm, sources
 from .sources import Candidate
 from .support import PARTIAL, SUPPORTED, judge_support, quote_in
-from .textutil import normalize, plausible_abstract, title_similarity
+from .textutil import normalize, plausible_abstract
 
 REPLACE = "replace"
 REVISE = "revise_claim"
@@ -94,36 +94,29 @@ class Library:
 
     def __init__(self, cited: Candidate | None = None) -> None:
         self.papers: dict[str, Candidate] = {}
-        self._by_title: dict[str, str] = {}
+        self.shown: set[str] = set()
+        self._by_title: dict[str, list[str]] = {}
         self._found = 0
         if cited is not None:
-            self.add(cited, CITED)
+            self.shown.add(self.add(cited, CITED))
 
     def add(self, cand: Candidate, pid: str | None = None) -> str:
         """The id of this paper, merging it with a record of the same paper already here (see _merge)."""
         key = normalize(cand.title)
-        known = self._by_title.get(key)
-        if known is not None and _same_work(self.papers[known], cand):
-            self.papers[known] = _merge(self.papers[known], cand)
-            return known
+        for known in self._by_title.get(key, ()):
+            if sources.same_work(self.papers[known], cand):
+                self.papers[known] = _merge(self.papers[known], cand)
+                return known
         if pid is None:
             self._found += 1
             pid = f"P{self._found}"
-        self._by_title.setdefault(key, pid)
+        self._by_title.setdefault(key, []).append(pid)
         self.papers[pid] = cand
         return pid
 
 
 def _published(cand: Candidate) -> bool:
     return cand.venue_type in ("journal", "conference")
-
-
-def _same_work(a: Candidate, b: Candidate) -> bool:
-    """Two records with one title are one paper when their first authors share a name."""
-    if not a.authors or not b.authors:
-        return True
-    names = [{w for w in normalize(c.authors[0]).split() if len(w) > 1} for c in (a, b)]
-    return bool(names[0] & names[1])
 
 
 def _merge(kept: Candidate, new: Candidate) -> Candidate:
@@ -156,7 +149,7 @@ def _arxiv_copies(cands: list[Candidate]) -> tuple[list[Candidate], list[str]]:
     for cand in missing:
         try:
             copies += [a for a in sources.arxiv(cand.title, max_results=2)
-                       if title_similarity(a.title, cand.title) >= 0.9]
+                       if sources.same_work(a, cand)]
         except Exception as err:
             return copies, [f"arxiv: {err}"]
     return copies, []
@@ -200,7 +193,9 @@ def search(library: Library, query: str, years: sources.Years | None) -> tuple[l
             continue
         results.append({"id": pid, "title": paper.title, "year": paper.year, "authors": paper.authors[:3],
                         "venue": paper.venue, "abstract": paper.abstract[:1500]})
-    return results[:8], errors
+    shown = results[:8]
+    library.shown.update(row["id"] for row in shown)
+    return shown, errors
 
 
 def _years(args: dict) -> sources.Years | None:
@@ -221,10 +216,10 @@ def check_submission(args: dict, library: Library, claim: str) -> tuple[RepairRe
     pid = str(args.get("paper_id") or "")
     if decision == REPLACE and pid == CITED:
         return None, "C is the paper already cited. To keep it, rewrite the claim to fit its abstract with revise_claim."
-    paper = library.papers.get(pid)
-    if paper is None:
+    if pid not in library.shown:
         allowed = "C or " if decision == REVISE and CITED in library.papers else ""
         return None, f"paper_id must be {allowed}one of the ids that search_papers returned."
+    paper = library.papers[pid]
     if not paper.abstract:
         return None, f"{pid} has no abstract, so the answer cannot be checked against it."
     quote = str(args.get("quote") or "")

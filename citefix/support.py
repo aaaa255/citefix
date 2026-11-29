@@ -6,10 +6,11 @@ really appears in that abstract: the model is not trusted to remember papers cor
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 
 from . import llm
-from .textutil import normalize, partial_similarity
 
 SUPPORTED = "supported"
 PARTIAL = "partially_supported"
@@ -40,12 +41,17 @@ class SupportResult:
     explanation: str
 
 
+_QUOTE_TOKENS = re.compile(r"\b\d+(?:[.,:/]\d+)+\b|[^\W_]+|[-−+±=<>≤≥]")
+
+
 def quote_in(quote: str, text: str) -> bool:
-    """True when the quote appears in the text, allowing small copying differences."""
-    q, t = normalize(quote), normalize(text)
-    if not q or not t:
-        return False
-    return q in t or (len(q.split()) >= 4 and partial_similarity(quote, text) >= 0.9)
+    """A contiguous quote may vary in case, spacing or prose punctuation. Keep words, numbers and signs."""
+    def words(value: str) -> str:
+        value = unicodedata.normalize("NFKC", value).casefold().replace("−", "-")
+        return " ".join(_QUOTE_TOKENS.findall(value))
+
+    copied = words(quote)
+    return bool(copied) and f" {copied} " in f" {words(text)} "
 
 
 def judge_support(claim: str, title: str, abstract: str, year: int | None = None,
