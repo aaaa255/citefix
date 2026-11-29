@@ -11,6 +11,7 @@ from citefix.repair import NONE_FOUND, REVISE, Library, check_submission
 from citefix.review import _check_claim, review_passage
 from citefix.sources import Candidate
 from citefix.support import SUPPORTED, UNCLEAR, UNSUPPORTED, SupportResult, judge_support
+from eval.run_llm_passages import references_only
 
 
 TITLE = "A model for stable battery measurements"
@@ -72,6 +73,17 @@ class EvidenceIdentityTest(unittest.TestCase):
             result = _check_claim(0, CLAIM, 1, failed, True, lambda *_: None)
         self.assertEqual(result.skip_reason, "lookup_unavailable")
         repair.assert_not_called()
+
+
+    def test_unavailable_lookup_does_not_count_as_a_caught_fake_in_the_evaluation(self):
+        with patch("citefix.sources._get", side_effect=sources.SourceError("temporary timeout")):
+            reference = check_reference(REFERENCE)
+        passage = {"id": "case", "text": "\n".join(("Text [1].", "References", f"[1] {REFERENCE}")),
+                   "references": [{"n": 1, "label": "fabricated"}]}
+        with patch("eval.run_llm_passages.check_many", return_value=[reference]), patch("builtins.print") as printed:
+            references_only([passage])
+        self.assertIn("lookup_unavailable", printed.call_args_list[0].args[0])
+        self.assertIn("0/1", printed.call_args.args[0])
 
 
 class AbstractJudgmentTest(unittest.TestCase):

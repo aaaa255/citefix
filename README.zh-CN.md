@@ -38,7 +38,7 @@ python -m citefix review examples\passage.txt
    - `verified`：标题相似度 ≥ 0.90，年份差不超过 1 年，第一作者对得上。
    - `suspicious`：找到相近的记录，但标题只部分一致，或者年份、作者对不上，或者文献里的 DOI 指向另一篇论文，或者被标为撤稿。
    - `not_found`：所有库里都没有标题匹配的记录。
-2. **查被引文献是否支持原句**（DeepSeek）。先由大模型从正文里找出每处引用和它支撑的那句论断，再拿论断去和被引论文的摘要比对，结论是支持、部分支持、不支持、证据不足。摘要先从第 1 步查到的记录里取；OpenAlex 和 Crossref 都没有的，按 DOI 去 PubMed 取，再没有就按标题查 arXiv。判"支持"时，模型必须从摘要里原样引一句话，程序会核对这句话确实在摘要里，核对不上就不采纳。
+2. **查被引文献是否支持原句**（DeepSeek）。先由大模型从正文里找出每处引用和它支撑的那句论断，再拿论断去和被引论文的摘要比对，结论是支持、部分支持、不支持、证据不足。摘要先从第 1 步查到的记录里取；OpenAlex 和 Crossref 都没有的，先按 DOI 查 PubMed 和 OpenAIRE，再没有就查 arXiv。判"支持"时，模型必须从摘要里原样引一句话，程序会核对这句话确实在摘要里，核对不上就不采纳。
 3. **不支持时找替代文献**（DeepSeek agent）。agent 有两个工具：`search_papers` 和 `submit`。它自己决定搜什么、搜几次（最多 5 次），然后提交建议。提交的建议要过三道检查：
    - 论文必须是它自己搜出来的，不能凭空编；
    - 引用的句子必须真的在那篇论文的摘要里；
@@ -143,7 +143,7 @@ Codex（AI）跑了本轮离线测试，沿用 Claude（AI）与 Codex（AI）�
 
 PubMed 之后可以按已确认的 DOI 到 OpenAIRE 补摘要，并核对返回标题。第 2 组评测原来缺的 4 篇均补回。无模型的后续核查中，19 处真实论文引用有 18 处具备可用于判断的摘要。剩下一条年份有冲突，且引用没给 DOI。[OpenAIRE Graph](https://graph.openaire.eu/docs/access/quickstart/)。
 
-离线测试从 159 增到 175 项并全部通过。同日缓存回归中 1,157 条文献的判定和匹配都没变，原随机集仍拦截了 900 次无缓存的 OpenAlex 请求。两个通用格式修复让用于分析错例的样本从 143/229 到 154/229。新抽的独立样本保持 170/222，1,157 条解析快照没有变化。新增 `score-sample` 按引用写法、文字体系和登记 DOI 分组看标题解析。改写范围与负面结论的规则已做离线验证，实际模型表现还有待付费复跑。[评测记录](eval/results/citation-trust-20261130.json)。
+离线测试从 159 增到 176 项并全部通过。同日缓存回归中 1,157 条文献的判定和匹配都没变，原随机集仍拦截了 900 次无缓存的 OpenAlex 请求。两个通用格式修复让用于分析错例的样本从 143/229 到 154/229。新抽的独立样本保持 170/222，1,157 条解析快照没有变化。新增 `score-sample` 按引用写法、文字体系和登记 DOI 分组看标题解析。改写范围与负面结论的规则已做离线验证，实际模型表现还有待付费复跑。[评测记录](eval/results/citation-trust-20261130.json)。
 
 ### 第 3 步：找替代文献的 agent
 
@@ -342,5 +342,5 @@ PubMed 之后可以按已确认的 DOI 到 OpenAIRE 补摘要，并核对返回�
 
 ## 致谢与复用
 
-- 数据来自 Crossref、OpenAlex、Semantic Scholar、arXiv 的公开 API，部分摘要来自 PubMed（NCBI E-utilities）。
+- 数据来自 Crossref、OpenAlex、Semantic Scholar、arXiv 的公开 API，部分摘要来自 PubMed（NCBI E-utilities）和 [OpenAIRE Graph](https://graph.openaire.eu/)。
 - 第 2、3 步使用 DeepSeek API（`deepseek-flash`）。

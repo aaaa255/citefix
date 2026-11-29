@@ -23,6 +23,7 @@ from .textutil import (ParsedRef, looks_like_book, main_title, normalize, parse_
 VERIFIED = "verified"
 SUSPICIOUS = "suspicious"
 NOT_FOUND = "not_found"
+UNAVAILABLE = "lookup_unavailable"
 
 SAME_PAPER = 0.90  # title similarity at or above this counts as the same paper
 RELATED = 0.75  # below this, the closest record is a different paper
@@ -72,6 +73,10 @@ class ExistenceResult:
     @property
     def can_judge(self) -> bool:
         return self.match is not None and (self.verdict == VERIFIED or self.identity_confirmed)
+
+    @property
+    def evaluation_verdict(self) -> str:
+        return UNAVAILABLE if self.lookup_unavailable else self.verdict
 
     def to_dict(self) -> dict:
         return asdict(self)

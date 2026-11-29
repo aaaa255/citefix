@@ -72,7 +72,7 @@ def references_only(passages: list[dict]) -> int:
         results = check_many(references)
         for ref in passage["references"]:
             result = results[ref["n"] - 1] if ref["n"] <= len(results) else None
-            verdict = result.verdict if result else "not_checked"
+            verdict = result.evaluation_verdict if result else "not_checked"
             ok = verdict in EXPECTED[ref["label"]]
             right, total = right + ok, total + 1
             print(f"{'ok  ' if ok else 'MISS'} {passage['id']} [{ref['n']}] {ref['label']:<10} -> {verdict:<11} "
@@ -107,7 +107,7 @@ def main() -> int:
             rows.append({"kind": "passage", "id": pid, "error": error})
         for ref in passage["references"]:
             result = review.references[ref["n"] - 1] if review else None
-            verdict = result.verdict if result else "not_checked"
+            verdict = result.evaluation_verdict if result else "not_checked"
             right = verdict in EXPECTED[ref["label"]]
             reason = result.reason if result else error
             print(f"{'ok  ' if right else 'MISS'} {pid} [{ref['n']}] {ref['label']:<10} -> {verdict:<11} {reason}")

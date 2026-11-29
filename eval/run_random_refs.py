@@ -3,7 +3,7 @@
   - with a DOI: found right when the record verified has that DOI, or the title of that DOI's paper (as another
     version such as its preprint does); "verified as another paper" when it has neither;
   - without a DOI: verdicts and matched records are listed for checking by hand;
-  - made up: caught when not verified.
+  - made up: caught when marked suspicious or not found.
 
     python eval/run_random_refs.py [--model] [--no-openalex-search]
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from citefix import sources  # noqa: E402
-from citefix.existence import NOT_FOUND, SUSPICIOUS, VERIFIED, check_many  # noqa: E402
+from citefix.existence import NOT_FOUND, SUSPICIOUS, UNAVAILABLE, VERIFIED, check_many  # noqa: E402
 from citefix.textutil import title_similarity  # noqa: E402
 
 
@@ -50,7 +50,7 @@ def main() -> int:
         held = {(cand.doi or "").lower(), f"10.48550/arxiv.{cand.arxiv_id}".lower() if cand.arxiv_id else ""} if cand else set()
         same = cand is not None and r["doi"] is not None and (
             r["doi"] in held or bool(r["title"]) and title_similarity(cand.title, r["title"]) >= 0.9)
-        r.update(verdict=result.verdict, reason=result.reason, matched=cand.title if cand else None,
+        r.update(verdict=result.evaluation_verdict, reason=result.reason, matched=cand.title if cand else None,
                  matched_doi=cand.doi if cand else None, matched_source=cand.source if cand else None,
                  right=result.verdict == VERIFIED and same,
                  wrong=r["kind"] == "doi" and result.verdict == VERIFIED and not same,
@@ -78,8 +78,10 @@ def main() -> int:
           f"not found {count(with_doi, NOT_FOUND)}")
     print(f"without a DOI: {len(without)}; verified {count(without, VERIFIED)}, suspicious "
           f"{count(without, SUSPICIOUS)}, not found {count(without, NOT_FOUND)}")
-    print(f"made up: {len(fakes)}; caught {len(fakes) - count(fakes, VERIFIED)} (suspicious {count(fakes, SUSPICIOUS)}, "
-          f"not found {count(fakes, NOT_FOUND)}), verified {count(fakes, VERIFIED)}\n")
+    caught = count(fakes, SUSPICIOUS) + count(fakes, NOT_FOUND)
+    print(f"made up: {len(fakes)}; caught {caught} (suspicious {count(fakes, SUSPICIOUS)}, "
+          f"not found {count(fakes, NOT_FOUND)}), verified {count(fakes, VERIFIED)}, "
+          f"lookup unavailable {count(fakes, UNAVAILABLE)}\n")
 
     for r in with_doi:
         if not r["right"]:
@@ -92,7 +94,8 @@ def main() -> int:
               f"    got {r['matched_source']} {r['matched_doi']} {str(r['matched'])[:90]!r}")
     print("\n--- made up")
     for r in fakes:
-        print(f"{'PASSED' if r['verdict'] == VERIFIED else 'caught'} {r['verdict']}: {r['reference'][:150]}\n"
+        outcome = "unavailable" if r["verdict"] == UNAVAILABLE else "PASSED" if r["verdict"] == VERIFIED else "caught"
+        print(f"{outcome} {r['verdict']}: {r['reference'][:150]}\n"
               f"    {r['reason'][:150]}")
     out = ROOT / "eval" / "results" / f"random-refs-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")

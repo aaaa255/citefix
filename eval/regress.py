@@ -75,7 +75,7 @@ def run(out, names, cache):
         before = len(refused)
         started = time.monotonic()
         results = check_many([ref for ref, _ in items], workers=3, include_abstract=False)
-        report[name] = [{"reference": ref, "label": label, "verdict": r.verdict, "reason": r.reason,
+        report[name] = [{"reference": ref, "label": label, "verdict": r.evaluation_verdict, "reason": r.reason,
                          "via": r.match.via if r.match else None,
                          "match": r.match.cand.title if r.match else None,
                          "doi": r.match.cand.doi if r.match else None}
