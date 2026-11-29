@@ -28,8 +28,9 @@ _TRAILING_HEADING = re.compile(r"^(.*[.!?。)\]])\s*(?:references|bibliography|w
                                re.IGNORECASE)
 _LIST_NUMBER = re.compile(r"^\s*(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)])\s+")
 # What a thesis or paper puts after its reference list: the list ends at the first such heading.
-_AFTER_REFERENCES = re.compile(r"^\s*(?:appendix|appendices|acknowledge?ments?|supplementary\s+(?:materials?|information)"
-                               r"|附录|致谢)\b(?=.{0,80}$)", re.IGNORECASE)
+_AFTER_REFERENCES = re.compile(
+    r"^\s*(?=.{0,80}$)(?:(?:appendix|appendices|acknowledge?ments?|supplementary\s+(?:materials?|information))\b"
+    r"|(?:附录|致谢)(?:[一二三四五六七八九十甲乙丙丁]+|[A-Z0-9]+)?(?=$|[\s.、:：]))", re.IGNORECASE)
 
 EXTRACT_SYSTEM = """You find the citations in a passage from a manuscript.
 You are given the passage and its numbered reference list. For every place where the passage cites
@@ -83,8 +84,10 @@ def split_passage(text: str) -> tuple[str, list[str]]:
             return "\n".join(lines[:i]).strip(), reference_lines(lines[i + 1:])
     for i, line in enumerate(lines):
         trailing = _TRAILING_HEADING.match(line)
+        if not trailing:
+            continue
         rest = reference_lines(lines[i + 1:])
-        if trailing and rest and _starts_a_list(rest[0]):
+        if rest and _starts_a_list(rest[0]):
             return "\n".join([*lines[:i], trailing.group(1)]).strip(), rest
     return text.strip(), []
 

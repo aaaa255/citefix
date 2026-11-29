@@ -152,6 +152,7 @@ SHAPES = {
     "vancouver3": lambda n: names(n, lambda k, s: f"{s} {initials(k, 3)}"),
     "spaced": lambda n: names(n, lambda k, s: f"{s} {' '.join(initials(k, 2))}"),
     "jmir": lambda n: names(n, lambda k, s: f"{s} {initials(k, 2)}", " "),
+    "jmir caps": lambda n: names(n, lambda k, s: f"{s.upper()} {initials(k, 2)} CD", " "),
     "particle": lambda n: names(n, lambda k, s: f"van der {s} {initials(k, 2)}"),
     "two surnames": lambda n: names(n, lambda k, s: f"{s} {SURNAMES[-1 - k]} {initials(k, 2)}"),
     "dotted": lambda n: names(n, lambda k, s: f"{s} {'.'.join(initials(k, 2))}."),

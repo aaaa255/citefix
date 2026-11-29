@@ -54,10 +54,12 @@ _AMS_NAME = rf"(?:(?:{_UP}\.-?\s?){{1,3}}|{_GIVEN}\s+(?:{_UP}\.\s+)?)(?:{_GIVEN}
 _AMS_TITLE = re.compile(rf"^{_AMS_NAME}(?:(?:,\s+and\s+|,\s+|\s+and\s+){_AMS_NAME})*,\s+(?:eds?\.,\s+)?"
                         r"(\S.+?),\s+(?:in:?\s+)?[^,]+?\s\d+\s\((?:19|20)\d{2}\)")
 # Lists of authors in the styles above, each followed by the title (the group the pattern captures).
-_SURNAME_INITIALS_LIST = re.compile(  # Vancouver, AMA: "LeCun Y, Bengio Y, Hinton G." or "..., et al."; JMIR leaves
-    # out the commas: "Chen H Fang Z Singla Y Dredze M."
-    rf"^(?:{_NAME_WORD}(?:\s{_NAME_WORD})?\s{_BARE_INITIALS}\.?(?:,\s|\s))*{_NAME_WORD}(?:\s{_NAME_WORD})?"
-    rf"\s{_BARE_INITIALS}(?:,?\s+{_ET_AL}\.\s*|\.\s+)(?=[^\W_])" + _TITLE)
+_VANCOUVER_NAME = rf"{_NAME_WORD}(?:\s{_NAME_WORD})?\s{_BARE_INITIALS}"
+# In comma-free JMIR lists a capitalized token can be a surname or initials. Capture one name at a time in a
+# lookahead, then consume it without backtracking into it. This keeps long ambiguous lists fast on Python 3.10.
+_SURNAME_INITIALS_LIST = re.compile(
+    rf"^(?:(?=(?P<author>{_VANCOUVER_NAME}\.?(?:,\s|\s)))(?P=author))*"
+    rf"{_VANCOUVER_NAME}(?:,?\s+{_ET_AL}\.\s*|\.\s+)(?=[^\W_])" + _TITLE)
 # A journal's abbreviated name ("Phys", "EPJ Web Conf") and what follows it: more of it, then the volume
 # ("Part. Nucl. 52, 512", " 191, 5010").
 _ABBREVIATED = re.compile(r"[A-Z][A-Za-z]{0,4}(?:\s[A-Z][A-Za-z]{0,4}){0,2}")
@@ -269,7 +271,7 @@ def _find_title(text: str) -> str | None:
     for pattern in (_SURNAME_INITIALS_LIST, _ENDNOTE_LIST, _SURNAME_COMMA_INITIALS_LIST, _INITIALS_SURNAME_LIST,
                     _SURNAME_GIVEN_LIST):
         found = pattern.match(text)
-        title = _plausible_title(found.group(1)) if found else None
+        title = _plausible_title(found.groups()[-1]) if found else None
         if title and _ABBREVIATED.fullmatch(title) and _JOURNAL_GOES_ON.match(text, found.end()):
             return None  # a journal's name, in a style without titles: "I. Ya. Aref'eva, Phys. Part. Nucl. 52, 512"
         if title:
@@ -365,11 +367,11 @@ def _parse_bibtex(raw: str, text: str) -> ParsedRef:
     authors = bibtex_field(text, "author") or ""
     first = authors.split(" and ")[0].strip()
     surname = first.split(",")[0].strip() if "," in first else (first.split() or [None])[-1]
-    year = bibtex_field(text, "year")
+    year = re.fullmatch(r"(\d{4})[a-z]?", bibtex_field(text, "year") or "", re.IGNORECASE)
     doi = bibtex_field(text, "doi")
     eprint = bibtex_field(text, "eprint")
     return ParsedRef(raw=raw, text=text, title=extract_title(text),
-                     year=int(year) if year and year[:4].isdigit() else extract_year(text),
+                     year=int(year[1]) if year else extract_year(text),
                      first_author=surname or None, doi=extract_doi(doi) if doi else None,
                      arxiv_id=extract_arxiv_id(f"arXiv:{eprint}") if eprint else extract_arxiv_id(text),
                      other_ids=extract_other_ids(text, doi))

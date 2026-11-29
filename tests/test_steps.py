@@ -198,7 +198,7 @@ class SplitPassageTest(unittest.TestCase):
         self.assertEqual(refs, ["周志华. 机器学习[M]. 2016."])
 
     def test_the_list_ends_at_an_appendix(self):
-        for heading in ("Appendices", "Appendix A. Earlier experiments", "Acknowledgments", "附录"):
+        for heading in ("Appendices", "Appendix A. Earlier experiments", "Acknowledgments", "附录", "附录一", "附录A：实验"):
             with self.subTest(heading=heading):
                 _, refs = split_passage("Claim [1].\n\nReferences\n[1] A. (2020). T.\n[2] B. (2021). U.\n"
                                         f"{heading}\nChapter 3 ran the experiments below.\n\nTable A.1 lists them.")

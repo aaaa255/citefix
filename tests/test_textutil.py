@@ -174,6 +174,10 @@ class StylesTest(unittest.TestCase):
         self.assertEqual((ref.title, ref.first_author, ref.year, ref.doi),
                          ("Deep Learning", "LeCun", 2015, "10.1038/nature14539"))
 
+    def test_bibtex_year_with_a_letter_suffix(self):
+        ref = parse_reference("@article{key, title={A research paper}, year={2020a}}")
+        self.assertEqual(ref.year, 2020)
+
     def test_bibtex_entries_over_several_lines(self):
         lines = ["@article{a,", "  title={Deep learning},", "  author={LeCun, Yann},", "}",
                  "@inproceedings{b,", "  title = {Attention is all you need},", "}"]
@@ -264,6 +268,14 @@ class HouseStylesTest(unittest.TestCase):
                               "China. The Lancet 395, 497–506 (2020).")
         self.assertLess(time.monotonic() - started, 0.5)
         self.assertEqual(ref.first_author, "Huang")
+
+    def test_an_ambiguous_comma_free_author_list_fails_quickly(self):
+        import time
+
+        raw = "LI AB CD " * 16 + "Clinical features of patients without a year"
+        start = time.perf_counter()
+        self.assertIsNone(parse_reference(raw).title)
+        self.assertLess(time.perf_counter() - start, 0.2)
 
     def test_a_long_vancouver_list_is_read_quickly(self):
         # The pattern for a year right after the names could read "HAB" as HAB, H+AB, HA+B or H+A+B: 22 names with
