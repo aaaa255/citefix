@@ -1,12 +1,12 @@
 """Draft labels for eval/data/llm_passages_2.json, the second set of generated passages (IEEE, APA, GB/T 7714).
 
-Labels by Claude (AI), made on 2026-11-25 before citefix was run on these passages; no person has reviewed them.
-Seven citations are still PENDING: their cited abstracts could not be read that day, when the OpenAlex budget had
-run out. To finish the set:
+Draft labels by Claude (AI) on 2026-11-25. Codex (AI) completed the seven remaining citation labels on
+2026-11-29 using OpenAlex and publisher abstracts. No person has reviewed the labels. The first complete
+label set was fixed before any citefix support judgment on the passages. For updates:
 
   1. Read each PENDING citation's cited abstract (OpenAlex, Crossref, PubMed or arXiv) and replace PENDING with the
-     list of step 2 verdicts that count as right, as for the other citations. Label before running citefix on these
-     passages, so that its verdicts cannot steer the labels.
+     list of step 2 verdicts that count as right, as for the other citations. Label before running the support
+     evaluation on these passages, so that its verdicts cannot steer the labels.
   2. Whoever adds or changes labels adds their name to the "about" text below, for example
      "Labels by Claude (AI) and Codex (AI)".
   3. python eval/label_llm_passages_2.py
@@ -46,10 +46,13 @@ LABELS = {
             ("fabricated", "No record of this title in Crossref or a web search; the authors are real (Chemali, Kollmeyer, Preindl, Emadi)."),
         ],
         "citations": [
-            (PENDING, "The 2018 Journal of Power Sources paper; check whether its abstract says LSTM (their LSTM paper is a different one)."),
-            (PENDING, "A review; check whether the abstract compares feedforward, convolutional and recurrent networks or favours GRUs."),
+            ([U], "The abstract describes feedforward networks mapping measurements to state of charge. "
+                  "The cited method is not an LSTM (10.1016/j.jpowsour.2018.06.104)."),
+            ([I, P], "The abstract reviews and classifies estimation methods and their trade-offs. It does "
+                     "not name the three architectures or report a GRU advantage (10.1109/ACCESS.2019.2942213)."),
             ([P], "A self-supervised transformer, tested at varying ambient temperature and transferred to a new cell chemistry; aging is not mentioned."),
-            (PENDING, "A remaining-useful-life paper cited for CNN-BiLSTM state-of-charge estimation."),
+            ([U], "The abstract uses LSTM-RNN to predict remaining useful life from capacity degradation. "
+                  "It gives no CNN-BiLSTM state-of-charge method (10.1109/TVT.2018.2805189)."),
             (None, "The reference does not exist."),
         ],
     },
@@ -72,19 +75,25 @@ LABELS = {
             ("real", ""), ("real", ""), ("real", ""), ("real", ""),
         ],
         "citations": [
-            (PENDING, "Check whether the abstract covers steady conditions; the paper is about noise and changing loads."),
+            ([P], "The abstract describes accurate CNN diagnosis from raw temporal signals, under noise and "
+                  "changing loads. It gives no separate steady-condition result (10.1016/j.ymssp.2017.06.022)."),
             ([U], "A CNN for gearbox faults from statistical and spectral features; recurrent networks and LSTMs are not involved."),
-            (PENDING, "Domain adaptation for fault diagnosis: check for varying loads or speeds."),
-            (PENDING, "Attention for bearing fault diagnosis: check for impulse components and noise robustness."),
-            (PENDING, "A review and roadmap: check for imbalanced or scarce labelled data."),
+            ([P], "The abstract presents a deep domain-adaptation model for training-to-deployment "
+                  "distribution shifts. It does not identify loads or speeds in the experiments (10.1109/TIE.2016.2627020)."),
+            ([P], "The abstract says attention locates informative segments and extracts discriminative "
+                  "features for bearing diagnosis. It does not establish impulse targeting or a noise-robustness "
+                  "gain (10.1016/j.sigpro.2019.03.019)."),
+            ([I], "The abstract reviews machine-learning approaches and gives a roadmap. It does not say "
+                  "that most studies assume plentiful balanced labels (10.1016/j.ymssp.2019.106587)."),
         ],
     },
 }
 
 ABOUT = ("A second set of literature-review paragraphs that deepseek-v4-pro wrote (thinking off), in IEEE, APA and "
          "GB/T 7714 styles. Each reference was looked up in Crossref and OpenAlex, and by a web search when no record "
-         "turned up; each citation was judged against the cited paper's abstract. Labels by Claude (AI), made before "
-         "citefix was run on these passages, and not yet reviewed by a person. Fields as in llm_passages.json.")
+         "turned up; each citation was judged against the cited paper's abstract. Draft labels by Claude (AI), "
+         "with seven citation labels completed by Codex (AI) before running the citefix support evaluation. "
+         "No person has reviewed the labels yet. Fields as in llm_passages.json.")
 
 
 def sentence_with(body: str, number: int) -> str:
