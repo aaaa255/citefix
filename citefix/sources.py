@@ -13,7 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,7 +21,7 @@ from .textutil import normalize
 
 USER_AGENT = "citefix-prototype/0.1 (research prototype)"
 TIMEOUT_S = {"crossref": 12, "openalex": 12, "semantic_scholar": 12, "arxiv": 10, "pubmed": 12, "doi": 12,
-             "openlibrary": 15}
+             "openlibrary": 15, "openaire": 8}
 
 Years = tuple[int, int]  # inclusive range of publication years
 _TAGS = re.compile(r"<[^>]+>")
@@ -67,8 +67,10 @@ class _Gate:
     its Retry-After header asks.
     """
 
-    def __init__(self, min_interval_s: float, max_concurrent: int):
+    def __init__(self, min_interval_s: float, max_concurrent: int, requests_per_hour: int = 0):
         self.min_interval_s = min_interval_s
+        self.requests_per_hour = requests_per_hour
+        self._recent_starts: deque[float] = deque()
         self.slots = threading.BoundedSemaphore(max_concurrent)
         self._lock = threading.Lock()
         self._next_start = 0.0
@@ -80,8 +82,15 @@ class _Gate:
             now = time.monotonic()
             if now < self._paused_until:
                 raise SourceError("rate-limited, skipped for now")
-            delay = self._next_start - now
-            self._next_start = max(now, self._next_start) + self.min_interval_s
+            start = max(now, self._next_start)
+            if self.requests_per_hour:
+                while self._recent_starts and self._recent_starts[0] <= start - 3600:
+                    self._recent_starts.popleft()
+                if len(self._recent_starts) >= self.requests_per_hour:
+                    raise SourceError("the source's hourly request allowance is exhausted")
+                self._recent_starts.append(start)
+            delay = start - now
+            self._next_start = start + self.min_interval_s
         if delay > 0:
             time.sleep(delay)
 
@@ -119,6 +128,7 @@ _GATES = {
     "semantic_scholar": _Gate(1.1, 1),
     "arxiv": _Gate(3.0, 1),
     "pubmed": _Gate(0.35, 1),
+    "openaire": _Gate(0.5, 1, requests_per_hour=60),  # published unauthenticated hourly limit
     "doi": _Gate(0.2, 2),
     "openlibrary": _Gate(0.5, 2),  # no published limit; Open Library asks clients to keep the pace modest
 }
@@ -492,6 +502,25 @@ _EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 
 def _xml_text(element: ET.Element | None) -> str:
     return " ".join("".join(element.itertext()).split()) if element is not None else ""
+
+
+def openaire_abstract(doi: str) -> tuple[str, str] | None:
+    """OpenAIRE Graph's public abstract for an exact DOI, when its record supplies one."""
+    query = {"filter": f"ids.doi:{doi}", "select": "mainTitle,pids,descriptions", "page_size": 3}
+    url = "https://api.openaire.eu/graph/v4/research-products?" + urllib.parse.urlencode(query)
+    data = _json(_get(url, "openaire"))
+    for record in data.get("results") or []:
+        named = any(pid.get("scheme", "").lower() == "doi" and pid.get("value", "").lower() == doi.lower()
+                    for pid in record.get("pids") or [])
+        title = record.get("mainTitle")
+        if not named or not title:
+            continue
+        descriptions = record.get("descriptions") or []
+        for value in descriptions:
+            abstract = _clean_markup(value) if isinstance(value, str) else None
+            if abstract:
+                return _clean_title(title), abstract
+    return None
 
 
 def pubmed_abstract(doi: str) -> tuple[str, str] | None:

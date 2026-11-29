@@ -32,12 +32,20 @@ Answer in json, for example:
 {"verdict": "supported", "quote": "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms.", "explanation": "The abstract says the model uses only attention, which is what the claim says."}"""
 
 
+REWRITE_SYSTEM = """Check the revised claim against the abstract and the original sentence.
+A valid correction may narrow a conclusion or weaken certainty, but it must address the same research
+object, task and outcome. A shared method alone does not preserve the topic. If unsure, use false.
+Return JSON with verdict (supported, partially_supported, not_supported or insufficient_evidence),
+scope_preserved (boolean), quote (one exact abstract sentence) and explanation (brief)."""
+
+
 @dataclass
 class SupportResult:
     verdict: str
     quote: str
     quote_found: bool  # the quote really appears in the abstract
     explanation: str
+    scope_preserved: bool | None = None
 
 
 def quote_in(quote: str, text: str) -> bool:
@@ -49,16 +57,21 @@ def quote_in(quote: str, text: str) -> bool:
 
 
 def judge_support(claim: str, title: str, abstract: str, year: int | None = None,
-                  model: str | None = None) -> SupportResult:
+                  model: str | None = None, *, original_claim: str | None = None) -> SupportResult:
     """model overrides CITEFIX_JUDGE_MODEL, for comparing judges."""
     paper = f"{title} ({year})" if year else title
-    answer = llm.ask_json(SYSTEM, f"Claim: {claim}\n\nCited paper: {paper}\nAbstract: {abstract}",
-                          model=model or llm.JUDGE_MODEL)
-    verdict = answer.get("verdict") if answer.get("verdict") in VERDICTS else UNCLEAR
+    system = REWRITE_SYSTEM if original_claim else SYSTEM
+    passage = f"Claim: {claim}\n\nCited paper: {paper}\nAbstract: {abstract}"
+    if original_claim:
+        passage = f"Original sentence: {original_claim}\n{passage}"
+    answer = llm.ask_json(system, passage, model=model or llm.JUDGE_MODEL)
+    stated_verdict = answer.get("verdict")
+    verdict = stated_verdict if isinstance(stated_verdict, str) and stated_verdict in VERDICTS else UNCLEAR
     quote = str(answer.get("quote") or "").strip()
     explanation = str(answer.get("explanation") or "").strip()
     found = quote_in(quote, abstract)
-    if verdict in (SUPPORTED, PARTIAL) and not found:
+    if verdict != UNCLEAR and not found:
         verdict = UNCLEAR
-        explanation = "The model's supporting quote is not in the abstract, so its verdict was not accepted. " + explanation
-    return SupportResult(verdict, quote, found, explanation)
+        explanation = "The model did not give a verifiable abstract quote for its verdict. " + explanation
+    scope_preserved = (answer.get("scope_preserved") is True) if original_claim else None
+    return SupportResult(verdict, quote if found else "", found, explanation, scope_preserved)

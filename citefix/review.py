@@ -10,10 +10,11 @@ import dataclasses
 import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from . import llm
-from .existence import NOT_FOUND, SAME_PAPER, ExistenceResult, check_reference
+from .citation_coverage import unchecked_numbers
+from .existence import NOT_FOUND, ExistenceResult, check_reference
 from .repair import RepairResult, find_support
 from .sources import Candidate
 from .support import SUPPORTED, SupportResult, judge_support
@@ -50,12 +51,14 @@ class ClaimCheck:
     support: SupportResult | None = None
     repair: RepairResult | None = None
     note: str = ""
+    skip_reason: str = ""
 
 
 @dataclass
 class Review:
     references: list[ExistenceResult]
     claims: list[ClaimCheck]
+    notices: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -185,8 +188,16 @@ def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repa
             problem = "The cited reference was not found in any scholarly index; it may not exist."
             emit("note", {**key, "kind": "reference_not_found",
                           "text": "This reference was not found in OpenAlex, Crossref or arXiv, so it may not exist."})
-        elif not ref.abstract:
-            result.note = "No abstract is available for the cited paper, so support could not be checked."
+        elif ref.lookup_unavailable or not ref.can_judge or not ref.abstract:
+            if ref.lookup_unavailable:
+                result.skip_reason = "lookup_unavailable"
+                result.note = ref.reason
+            elif not ref.can_judge:
+                result.skip_reason = "identity_unconfirmed"
+                result.note = "The cited work could not be confirmed, so no candidate abstract was used."
+            else:
+                result.skip_reason = "no_abstract"
+                result.note = "No abstract is available for the cited paper, so support could not be checked."
             emit("note", {**key, "kind": "no_abstract", "text": result.note})
         else:
             paper = ref.match.cand
@@ -202,9 +213,10 @@ def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repa
             emit("agent_start", key)
             # The agent may rewrite the claim to fit the cited paper, so it gets that paper when an index has it.
             cited_paper = None
-            if ref.match and ref.match.score >= SAME_PAPER:
+            if ref.can_judge:
                 cited_paper = dataclasses.replace(ref.match.cand, abstract=ref.abstract)
-            fix = find_support(cite["claim"], ref.reference, problem, cited_paper=cited_paper, on_step=lambda step: emit(
+            fix = find_support(cite["claim"], ref.reference, problem, cited_paper=cited_paper,
+                               original_sentence=cite["sentence"], on_step=lambda step: emit(
                 "agent_step", {**key, "action": step.action, "detail": step.detail, "results": step.results,
                                "errors": step.errors}))
             result.repair = fix
@@ -252,10 +264,17 @@ def review_passage(text: str, repair: bool = True, emit: Emit | None = None,
                 emit("reference", _reference_event(tag + 1, existence[tag]))
 
     pairs = [(n, cite, number) for n, cite in enumerate(citations) for number in cite["refs"]]
+    notices = []
     if len(pairs) > max_checks:
-        emit("notice", {"text": f"Only the first {max_checks} of {len(pairs)} citations were checked."})
+        notices.append(f"Only the first {max_checks} of {len(pairs)} citation checks were run.")
         pairs = pairs[:max_checks]
+    missed = unchecked_numbers(body, references, pairs)
+    if missed:
+        numbers = ", ".join(f"[{number}]" for number in dict.fromkeys(missed))
+        notices.append(f"Explicit citations left unchecked ({len(missed)}): {numbers}.")
+    for notice in notices:
+        emit("notice", {"text": notice})
     with ThreadPoolExecutor(max_workers=4) as pool:
         claims = list(pool.map(
             lambda p: _check_claim(p[0], p[1], p[2], existence[p[2] - 1], repair, emit), pairs))
-    return Review(existence, claims)
+    return Review(existence, claims, notices)

@@ -210,7 +210,8 @@ def _years(args: dict) -> sources.Years | None:
     return None
 
 
-def check_submission(args: dict, library: Library, claim: str) -> tuple[RepairResult | None, str]:
+def check_submission(args: dict, library: Library, claim: str,
+                     original_sentence: str | None = None) -> tuple[RepairResult | None, str]:
     """Accept the agent's answer only if it holds up; otherwise say what is wrong with it."""
     decision = args.get("decision")
     explanation = str(args.get("explanation") or "")
@@ -238,8 +239,10 @@ def check_submission(args: dict, library: Library, claim: str) -> tuple[RepairRe
     revised = str(args.get("revised_claim") or "").strip()
     if not revised:
         return None, "revise_claim needs a revised_claim."
-    # The rewrite will carry this paper's citation, so this paper has to support all of it.
-    verdict = judge_support(revised, paper.title, paper.abstract, paper.year)
+    # The same independent call checks scope and the abstract. Both checks must pass.
+    verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim)
+    if verdict.scope_preserved is not True:
+        return RepairResult(NONE_FOUND, None, "", "No verified rewrite kept the scope of the original claim."), ""
     if verdict.verdict != SUPPORTED:
         return None, (f"An independent check found that the abstract of {pid} does not fully support the corrected "
                       f"claim: {verdict.explanation} Say no more than that abstract supports.")
@@ -258,7 +261,7 @@ def _brief(claim: str, cited: str, cited_paper: Candidate | None, problem: str) 
 
 def find_support(claim: str, cited: str, problem: str,
                  on_step: Callable[[Step], None] | None = None,
-                 cited_paper: Candidate | None = None) -> RepairResult:
+                 cited_paper: Candidate | None = None, original_sentence: str | None = None) -> RepairResult:
     """Run the agent. on_step, when given, is called with each step as it happens. cited_paper is the
     index record of the cited reference, with its abstract, when the reference was found."""
     library = Library(cited_paper)
@@ -301,7 +304,7 @@ def find_support(claim: str, cited: str, problem: str,
                     record(Step("search", query, len(results), errors))
                     reply = {"results": results, **({"errors": errors} if errors else {})}
             elif name == "submit":
-                outcome, objection = check_submission(args, library, claim)
+                outcome, objection = check_submission(args, library, claim, original_sentence)
                 if outcome is not None:
                     shown = outcome.revised_claim or (outcome.paper.title if outcome.paper else outcome.explanation)
                     record(Step("submit", f"{outcome.decision}: {shown}"))

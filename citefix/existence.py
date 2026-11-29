@@ -66,6 +66,12 @@ class ExistenceResult:
     seconds: float = 0.0
     abstract: str | None = None  # of the matched paper, for step 2
     abstract_source: str | None = None
+    identity_confirmed: bool = False  # a known paper can still have incorrect citation details
+    lookup_unavailable: bool = False
+
+    @property
+    def can_judge(self) -> bool:
+        return self.match is not None and (self.verdict == VERIFIED or self.identity_confirmed)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -328,7 +334,7 @@ def _run(ref: ParsedRef, tasks: list, trace: list[Lookup], scored: list[Scored])
             scored.extend(found)
 
 
-def check_reference(raw: str, model: bool = False) -> ExistenceResult:
+def check_reference(raw: str, model: bool = False, *, include_abstract: bool = True) -> ExistenceResult:
     """model: when the rules find no record, let a language model read the reference (_reread_with_model)."""
     started = time.monotonic()
     ref = parse_reference(raw)
@@ -410,9 +416,24 @@ def check_reference(raw: str, model: bool = False) -> ExistenceResult:
             _run(ref, [("openalex", sources.openalex, ref.title), ("crossref", sources.crossref, query)], trace, scored)
             verdict, reason, match = decide(ref, scored, doi_state)
 
-    abstract, abstract_source = _pick_abstract(match, scored, trace)
+    primary = [step for step in trace if step.source.startswith(("openalex", "crossref", "semantic_scholar"))]
+    unavailable = verdict == NOT_FOUND and doi_state != UNREGISTERED and bool(primary) and all(
+        step.error is not None for step in primary)
+    if unavailable:
+        verdict = SUSPICIOUS
+        reason = "The main scholarly indexes were unavailable. This reference could not be checked. Try again later."
+
+    # A wrong year does not block support checking if the cited DOI, title and authors agree.
+    identity_confirmed = verdict == VERIFIED or (
+        match is not None and verdict == SUSPICIOUS and not unavailable and match.score >= SAME_PAPER
+        and bool(ref.doi) and (match.cand.doi or "").lower() == ref.doi.lower()
+        and match.author_ok is True and match.year_ok is False and not match.cand.retracted
+        and not _doi_elsewhere(ref, scored) and not _doi_problem(ref, doi_state)
+    )
+    abstract, abstract_source = (_pick_abstract(match, scored, trace)
+                                 if identity_confirmed and include_abstract else (None, None))
     return ExistenceResult(raw, ref, verdict, reason, match, trace, round(time.monotonic() - started, 2),
-                           abstract, abstract_source)
+                           abstract, abstract_source, identity_confirmed, unavailable)
 
 
 READ_SYSTEM = """You read one bibliographic reference, which may be badly formatted, and copy out its parts.
@@ -485,12 +506,12 @@ def _ask_doi_system(ref: ParsedRef, trace: list[Lookup], scored: list[Scored]) -
     return state
 
 
-def _pubmed(doi: str, title: str, trace: list[Lookup]) -> str | None:
-    """The abstract PubMed holds for this DOI, if its record has the matched paper's title."""
-    step = Lookup(source="pubmed", query=doi)
+def _indexed_abstract(doi: str, title: str, trace: list[Lookup], source: str, lookup) -> str | None:
+    """Use an abstract from a DOI lookup only when the source's title matches the selected work."""
+    step = Lookup(source=source, query=doi)
     started = time.monotonic()
     try:
-        found = sources.pubmed_abstract(doi)
+        found = lookup(doi)
     except Exception as err:  # a failing lookup only means no abstract from here
         step.error, found = str(err) or type(err).__name__, None
     step.ms = int((time.monotonic() - started) * 1000)
@@ -502,8 +523,7 @@ def _pubmed(doi: str, title: str, trace: list[Lookup]) -> str | None:
 
 
 def _pick_abstract(match: Scored | None, scored: list[Scored], trace: list[Lookup]) -> tuple[str | None, str | None]:
-    """The matched paper's abstract, from whichever index has one, then from PubMed by DOI;
-    arXiv by title as a last resort."""
+    """The matched paper's abstract from its index, PubMed, OpenAIRE or arXiv."""
     if not match or match.score < SAME_PAPER or match.cand.source == "openlibrary":
         return None, None  # a catalogue's book has no abstract to find
     year = match.cand.year
@@ -518,9 +538,14 @@ def _pick_abstract(match: Scored | None, scored: list[Scored], trace: list[Looku
     # PubMed has no arXiv DOIs (10.48550/...), so those are not worth asking about.
     dois = [s.cand.doi for s in versions if s.cand.doi and not s.cand.doi.lower().startswith("10.48550/")]
     for doi in list(dict.fromkeys(d.lower() for d in dois))[:2]:
-        abstract = _pubmed(doi, title, trace)
+        abstract = _indexed_abstract(doi, title, trace, "pubmed", sources.pubmed_abstract)
         if abstract:
             return abstract, "pubmed"
+    doi = (match.cand.doi or "").lower()
+    if doi and not doi.startswith("10.48550/"):
+        abstract = _indexed_abstract(doi, title, trace, "openaire", sources.openaire_abstract)
+        if abstract:
+            return abstract, "openaire"
     if any(step.source == "arxiv" and normalize(step.query) == normalize(title) for step in trace):
         return None, None  # already asked arXiv for exactly this title
     try:
@@ -532,6 +557,7 @@ def _pick_abstract(match: Scored | None, scored: list[Scored], trace: list[Looku
     return None, None
 
 
-def check_many(references: list[str], workers: int = 3, model: bool = False) -> list[ExistenceResult]:
+def check_many(references: list[str], workers: int = 3, model: bool = False, *,
+               include_abstract: bool = True) -> list[ExistenceResult]:
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        return list(pool.map(lambda ref: check_reference(ref, model), references))
+        return list(pool.map(partial(check_reference, model=model, include_abstract=include_abstract), references))

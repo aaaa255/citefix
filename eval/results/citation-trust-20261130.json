@@ -1,0 +1,382 @@
+{
+  "date": "2026-11-30",
+  "run_by": "Codex (AI)",
+  "base_commit": "ff91525",
+  "offline_tests": {
+    "before": 159,
+    "after": 175,
+    "external_requests": 0
+  },
+  "cached_existence": {
+    "sets_compared": {
+      "existence": {
+        "references": 28,
+        "verdict_or_match_changes": 0
+      },
+      "llm_passages": {
+        "references": 30,
+        "verdict_or_match_changes": 0
+      },
+      "llm_passages_2": {
+        "references": 20,
+        "verdict_or_match_changes": 0
+      },
+      "oa_passages": {
+        "references": 29,
+        "verdict_or_match_changes": 0
+      },
+      "books": {
+        "references": 14,
+        "verdict_or_match_changes": 0
+      },
+      "real_refs": {
+        "references": 182,
+        "verdict_or_match_changes": 0
+      },
+      "random": {
+        "references": 356,
+        "verdict_or_match_changes": 0
+      },
+      "styles": {
+        "references": 498,
+        "verdict_or_match_changes": 0
+      }
+    },
+    "uncached_original_random_openalex_searches_refused": 900
+  },
+  "second_passage_set": {
+    "labels_by": [
+      "Claude (AI)",
+      "Codex (AI)"
+    ],
+    "unavailable_abstracts_recovered": [
+      {
+        "passage": "s2p02",
+        "ref": 1,
+        "doi": "10.1016/j.jpowsour.2018.06.104",
+        "source": "openaire",
+        "abstract_found": true,
+        "words": 191,
+        "trace_match": 1.0,
+        "error": null
+      },
+      {
+        "passage": "s2p04",
+        "ref": 1,
+        "doi": "10.1016/j.ymssp.2017.06.022",
+        "source": "openaire",
+        "abstract_found": true,
+        "words": 158,
+        "trace_match": 1.0,
+        "error": null
+      },
+      {
+        "passage": "s2p04",
+        "ref": 4,
+        "doi": "10.1016/j.sigpro.2019.03.019",
+        "source": "openaire",
+        "abstract_found": true,
+        "words": 143,
+        "trace_match": 1.0,
+        "error": null
+      },
+      {
+        "passage": "s2p04",
+        "ref": 5,
+        "doi": "10.1016/j.ymssp.2019.106587",
+        "source": "openaire",
+        "abstract_found": true,
+        "words": 244,
+        "trace_match": 1.0,
+        "error": null
+      }
+    ],
+    "judgeable_abstracts_after": 18,
+    "real_citations": 19,
+    "reason_one_real_paper_was_withheld": "The year conflicted and the reference did not give a DOI.",
+    "support_or_repair_model_called": false
+  },
+  "parser": {
+    "saved_parses": 1157,
+    "changed_snapshot_fields": 0,
+    "slow_cases": 0,
+    "examined_seed": 29,
+    "held_out_seed": 41,
+    "held_out_source_overlap_with_original_or_examined": 0,
+    "samples": {
+      "examined": {
+        "source_dois": [
+          "10.1038/s42003-020-01522-y",
+          "10.1186/s40425-019-0669-y",
+          "10.7759/cureus.106947",
+          "10.1186/s12872-026-06432-1",
+          "10.52711/0974-360x.2026.00367",
+          "10.15640/ijhs.v12p6",
+          "10.52428/20758944.v19iespecial.947",
+          "10.1656/045.031.0103",
+          "10.11648/j.mma.20210603.11",
+          "10.18698/2308-6033-2021-6-2084",
+          "10.11144/javeriana.uo41.ctml",
+          "10.1515/zkri-2016-1950",
+          "10.32028/jga.v4i.511",
+          "10.2478/helm-2023-0036",
+          "10.4057/jsr.66.39",
+          "10.1332/27523349y2024d000000017",
+          "10.22201/igl.05437652e.2015.4.2.147",
+          "10.21015/vtse.v11i2.1477",
+          "10.5005/ijcdas-63-2-95",
+          "10.38136/jgon.821169",
+          "10.35516/jjas.v20i2.1146",
+          "10.52971/18294316-2024.27.1-5",
+          "10.70462/cells.2025.1.005",
+          "10.1585/pfr.18.2405083",
+          "10.26140/anip-2021-1002-0055"
+        ],
+        "counts": {
+          "before": {
+            "rows": 338,
+            "known_titles": 229,
+            "right": 143
+          },
+          "after": {
+            "rows": 338,
+            "known_titles": 229,
+            "right": 154
+          }
+        },
+        "by_shape": {
+          "et al.": {
+            "before": {
+              "rows": 33,
+              "known_titles": 29,
+              "right": 23
+            },
+            "after": {
+              "rows": 33,
+              "known_titles": 29,
+              "right": 28
+            }
+          },
+          "other": {
+            "before": {
+              "rows": 165,
+              "known_titles": 109,
+              "right": 52
+            },
+            "after": {
+              "rows": 165,
+              "known_titles": 109,
+              "right": 52
+            }
+          },
+          "parenthesized year": {
+            "before": {
+              "rows": 103,
+              "known_titles": 65,
+              "right": 53
+            },
+            "after": {
+              "rows": 103,
+              "known_titles": 65,
+              "right": 53
+            }
+          },
+          "quoted fields": {
+            "before": {
+              "rows": 37,
+              "known_titles": 26,
+              "right": 15
+            },
+            "after": {
+              "rows": 37,
+              "known_titles": 26,
+              "right": 21
+            }
+          }
+        }
+      },
+      "held_out": {
+        "source_dois": [
+          "10.17826/cumj.554151",
+          "10.14391/ajhs.e3003.1.016",
+          "10.1515/cclm-2018-1362",
+          "10.3934/dsfe.2026012",
+          "10.1186/s40550-015-0021-3",
+          "10.7498/aps.72.20230218",
+          "10.1007/s40899-024-01067-6",
+          "10.1007/s42729-022-00970-1",
+          "10.26795/2307-1281-2021-9-1-5",
+          "10.14520/adyusbd.556870",
+          "10.19168/jyasar.1002021",
+          "10.71296/rarap.384",
+          "10.5035/nishiseisai.64.119",
+          "10.33920/med-08-2207-03",
+          "10.3934/krm.2021035",
+          "10.36953/ecj.23572619",
+          "10.23938/assn.0302",
+          "10.46652/runas.v1i2.23",
+          "10.70239/arsu.2025.t80.n2.02",
+          "10.18203/2320-6012.ijrms20251619",
+          "10.1163/24714607-bja10195",
+          "10.15551/pesd2021152020",
+          "10.34198/ejms.2219.491503",
+          "10.29038/eejpl.2020.7.2.ham",
+          "10.4028/www.scientific.net/amm.723.26"
+        ],
+        "counts": {
+          "before": {
+            "rows": 332,
+            "known_titles": 222,
+            "right": 170
+          },
+          "after": {
+            "rows": 332,
+            "known_titles": 222,
+            "right": 170
+          }
+        },
+        "by_shape": {
+          "et al.": {
+            "before": {
+              "rows": 13,
+              "known_titles": 10,
+              "right": 10
+            },
+            "after": {
+              "rows": 13,
+              "known_titles": 10,
+              "right": 10
+            }
+          },
+          "other": {
+            "before": {
+              "rows": 137,
+              "known_titles": 91,
+              "right": 56
+            },
+            "after": {
+              "rows": 137,
+              "known_titles": 91,
+              "right": 56
+            }
+          },
+          "parenthesized year": {
+            "before": {
+              "rows": 129,
+              "known_titles": 85,
+              "right": 69
+            },
+            "after": {
+              "rows": 129,
+              "known_titles": 85,
+              "right": 69
+            }
+          },
+          "quoted fields": {
+            "before": {
+              "rows": 53,
+              "known_titles": 36,
+              "right": 35
+            },
+            "after": {
+              "rows": 53,
+              "known_titles": 36,
+              "right": 35
+            }
+          }
+        }
+      },
+      "original": {
+        "source_dois": [
+          "10.1007/s10339-019-00919-w",
+          "10.1007/s44155-025-00177-6",
+          "10.22289/2446-922x.v11a1a32",
+          "10.3917/agora.075.0073",
+          "10.1007/s40614-025-00435-7",
+          "10.3103/s0027134924701443",
+          "10.15765/plnt.v10i18.527",
+          "10.3390/rs18162740",
+          "10.2196/90693",
+          "10.51847/uiytnst8yf",
+          "10.3390/e26110939",
+          "10.7197/cmj.1189765",
+          "10.46969/ezh.1489961",
+          "10.37551/52254-28842022032",
+          "10.61848/rst.v1i2.16",
+          "10.3390/sym18111946",
+          "10.17116/kardio20171014-10",
+          "10.14341/probl13256",
+          "10.1216/rmj-2017-47-7-2219",
+          "10.59440/ceer/209475",
+          "10.18231/j.ijce.2024.018",
+          "10.25205/1818-7900-2026-24-2-15-26",
+          "10.22495/cocv19i1siart8",
+          "10.71176/edup/16553",
+          "10.21565/ozelegitimdergisi.532903"
+        ],
+        "counts": {
+          "before": {
+            "rows": 356,
+            "known_titles": 230,
+            "right": 203
+          },
+          "after": {
+            "rows": 356,
+            "known_titles": 230,
+            "right": 203
+          }
+        },
+        "by_shape": {
+          "et al.": {
+            "before": {
+              "rows": 52,
+              "known_titles": 33,
+              "right": 33
+            },
+            "after": {
+              "rows": 52,
+              "known_titles": 33,
+              "right": 33
+            }
+          },
+          "other": {
+            "before": {
+              "rows": 121,
+              "known_titles": 75,
+              "right": 67
+            },
+            "after": {
+              "rows": 121,
+              "known_titles": 75,
+              "right": 67
+            }
+          },
+          "parenthesized year": {
+            "before": {
+              "rows": 168,
+              "known_titles": 111,
+              "right": 94
+            },
+            "after": {
+              "rows": 168,
+              "known_titles": 111,
+              "right": 94
+            }
+          },
+          "quoted fields": {
+            "before": {
+              "rows": 15,
+              "known_titles": 11,
+              "right": 9
+            },
+            "after": {
+              "rows": 15,
+              "known_titles": 11,
+              "right": 9
+            }
+          }
+        }
+      }
+    }
+  }
+}

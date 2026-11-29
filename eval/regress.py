@@ -74,7 +74,7 @@ def run(out, names, cache):
         items = SETS[name]()
         before = len(refused)
         started = time.monotonic()
-        results = check_many([ref for ref, _ in items], workers=3)
+        results = check_many([ref for ref, _ in items], workers=3, include_abstract=False)
         report[name] = [{"reference": ref, "label": label, "verdict": r.verdict, "reason": r.reason,
                          "via": r.match.via if r.match else None,
                          "match": r.match.cand.title if r.match else None,

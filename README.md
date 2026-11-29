@@ -111,6 +111,14 @@ What testing changed:
 
 Test sets and each round's results are in `eval/`; the round-by-round notes are in [README.zh-CN.md](README.zh-CN.md). The evaluation scripts keep the indexes' replies in `eval/.cache/` for a week, so a rerun does not spend the OpenAlex budget again (repeated runs on 2026-11-25 used up a day's budget); set `CITEFIX_EVAL_CACHE=0` for a fresh run, for example to time one.
 
+### Evidence attribution and missing citations (November 30)
+
+Codex (AI) ran the offline checks and used the existing passage labels from Claude (AI) and Codex (AI). A candidate with an unresolved identity cannot supply an abstract or a citation for a rewrite. A year discrepancy still permits a support check when the cited DOI, title and author agree. Failure of all main indexes is reported as unavailable. A negative support verdict requires a verifiable abstract quote. The repair agent's existing independent check now also compares a rewrite's scope with the original sentence. Explicit numeric citations that never reach the judge are listed as unchecked.
+
+After PubMed, the backend can look for a missing abstract in OpenAIRE by the confirmed DOI and check the returned title. OpenAIRE supplied all four abstracts missing from the second passage evaluation. In the follow-up without model calls, 18 of 19 real citations had an abstract eligible for judgment. The remaining reference had a conflicting year and supplied no DOI. See [OpenAIRE Graph](https://graph.openaire.eu/docs/access/quickstart/).
+
+The offline suite went from 159 to 175 passing tests. The same-day cached regression kept all 1,157 reference verdicts and matches. The original random set still refused 900 uncached OpenAlex requests. On the random sample used to inspect misses, two citation formats improved the title score from 143 to 154 of 229. An independent sample stayed at 170 of 222, and the 1,157 saved parses stayed the same. The `score-sample` command shows title scores by printed format, script and deposited DOI. The scope and negative-quote guards have offline coverage. Their effect on live model judgments has yet to be measured. [Evaluation record](eval/results/citation-trust-20261130.json).
+
 ## Credits
 
 Records from [OpenAlex](https://openalex.org), [Crossref](https://www.crossref.org), [arXiv](https://arxiv.org) and [Semantic Scholar](https://www.semanticscholar.org), with abstracts also from [PubMed](https://pubmed.ncbi.nlm.nih.gov) (NCBI E-utilities); judgments by [DeepSeek](https://www.deepseek.com) (`deepseek-flash`). The page is built with [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [Motion](https://motion.dev) and [Lucide](https://lucide.dev) icons, and set in the Geist and Literata typefaces, self-hosted from [Fontsource](https://fontsource.org) (the classic page loads Literata from Google Fonts).
