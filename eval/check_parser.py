@@ -4,11 +4,13 @@
     python eval/check_parser.py save FILE                every reference's parsed title, first author and year
     python eval/check_parser.py diff BEFORE AFTER        what changed between two saves
     python eval/check_parser.py slow [START]             references that take over 0.2 s to parse
-    python eval/check_parser.py growth [LIMIT]           how each pattern's time grows with a longer author list
+    python eval/check_parser.py growth [LIMIT]           how each pattern's, and the parser's, time grows with longer
+                                                         author lists
 
 After a parser change: save before and after (under eval/.cache/, which git leaves out) and diff the two, compare
 the scores, and run slow and growth. A pattern whose time keeps growing with the list backtracks catastrophically:
-one in which the optional space after each initial could be matched in two ways once took minutes on 29 names.
+one in which the optional space after each initial could be matched in two ways took minutes on 29 names, and one
+that could read initials such as "HAB" in four ways took minutes on 14.
 """
 import json
 import re
@@ -119,44 +121,83 @@ def slow(start=0):
     refs = every()
     for i, (name, ref) in enumerate(refs[start:], start):
         print(f"@{i}", end=" ", flush=True)
-        started = time.monotonic()
+        started = time.perf_counter()
         parse_reference(ref)
-        took = time.monotonic() - started
+        took = time.perf_counter() - started
         if took > 0.2:
             print(f"\nSLOW {took:.1f}s [{name}] #{i}: {ref[:200]}", flush=True)
     print(f"\ndone: {len(refs) - start} references")
 
 
 SURNAMES = ["Huang", "Wang", "Li", "Ren", "Zhao", "Hu", "Zhang", "Fan", "Xu", "Gu", "Cheng", "Yu", "Xia", "Wei", "Wu",
-            "Xie", "Yin", "Liu", "Xiao", "Gao", "Guo", "Jiang", "Jin", "Cao", "Ma", "Sun", "Zhu", "He", "Lin", "Luo"]
-TAIL = "Clinical features of patients infected with 2019 novel coronavirus in Wuhan, China. The Lancet 395, 497–506 (2020)."
+            "Xie", "Yin", "Liu", "Xiao", "Gao", "Guo", "Jiang", "Jin", "Cao", "Ma", "Sun", "Zhu", "He", "Lin", "Luo",
+            "Song", "Tang", "Feng", "Deng", "Peng", "Lu", "Dong", "Yuan", "Pan", "Du"]
+GIVEN = ["Hao", "Wei", "Lei", "Rui", "Zhen", "Hui", "Ying", "Fang", "Xin", "Gang"]
+CAPS = "ABCDEFGHJKLMNPRSTWYZ"
+
+
+def initials(k, width):
+    """`width` capitals for the k-th name, different from one name to the next."""
+    return "".join(CAPS[(k * (j + 1) + 3 * j) % len(CAPS)] for j in range(width))
+
+
+def names(n, write, sep=", "):
+    return sep.join(write(k, s) for k, s in enumerate(SURNAMES[:n]))
+
+
+# n names as the styles write them. A pattern that can read the same names in several ways may be slow on a few of
+# these shapes only: two or three initials without stops, two surnames, a particle.
 SHAPES = {
-    "science": lambda n: ", ".join(f"{s[0]}. {s}" for s in SURNAMES[:n]) + ", " + TAIL,
-    "vancouver": lambda n: ", ".join(f"{s} {s[0]}H" for s in SURNAMES[:n]) + ", " + TAIL,
-    "jmir": lambda n: " ".join(f"{s} {s[0]}H" for s in SURNAMES[:n]) + " " + TAIL,
-    "apa": lambda n: ", ".join(f"{s}, {s[0]}." for s in SURNAMES[:n]) + " " + TAIL,
-    "full": lambda n: ", ".join(f"Jian {s}" for s in SURNAMES[:n]) + ", " + TAIL,
+    "vancouver": lambda n: names(n, lambda k, s: f"{s} {initials(k, 2)}"),
+    "vancouver3": lambda n: names(n, lambda k, s: f"{s} {initials(k, 3)}"),
+    "spaced": lambda n: names(n, lambda k, s: f"{s} {' '.join(initials(k, 2))}"),
+    "jmir": lambda n: names(n, lambda k, s: f"{s} {initials(k, 2)}", " "),
+    "particle": lambda n: names(n, lambda k, s: f"van der {s} {initials(k, 2)}"),
+    "two surnames": lambda n: names(n, lambda k, s: f"{s} {SURNAMES[-1 - k]} {initials(k, 2)}"),
+    "dotted": lambda n: names(n, lambda k, s: f"{s} {'.'.join(initials(k, 2))}."),
+    "endnote": lambda n: names(n, lambda k, s: f"{s}, {'.'.join(initials(k, 2))}."),
+    "apa": lambda n: names(n, lambda k, s: f"{s}, {'. '.join(initials(k, 2))}."),
+    "science": lambda n: names(n, lambda k, s: f"{'. '.join(initials(k, 2))}. {s}"),
+    "full": lambda n: names(n, lambda k, s: f"{GIVEN[k % len(GIVEN)]} {s}"),
+    "full, and": lambda n: names(n - 1, lambda k, s: f"{GIVEN[k % len(GIVEN)]} {s}") + f", and Jian {SURNAMES[n - 1]}",
 }
+# What follows the names: a Vancouver title and journal, a title after a comma (Science, AMS), or nothing a style
+# expects.
+TAILS = {
+    "vancouver": ". Clinical features of patients infected with 2019 novel coronavirus in Wuhan, China. Lancet. "
+                 "2020;395:497-506.",
+    "comma": ", Clinical features of patients infected with 2019 novel coronavirus in Wuhan, China, Lancet 395, 497 (2020).",
+    "no end": " Clinical features of patients infected with novel coronavirus",
+}
+LENGTHS = tuple(range(4, 25)) + (30, 40)  # one name at a time, so a time that grows fast stops soon after LIMIT
+
+
+def _timed(run, text):
+    started = time.perf_counter()
+    run(text)
+    return time.perf_counter() - started
 
 
 def growth(limit=0.5):
-    """Time every compiled pattern in citefix.textutil on author lists of 4 to 20 names in five shapes."""
-    patterns = {name: value for name, value in vars(textutil).items() if isinstance(value, re.Pattern)}
+    """Time every compiled pattern in citefix.textutil, and parse_reference, on lists of 4 to 40 names in each shape
+    and with each ending. Prints any that is slow, with its times as the list grows (cut off past LIMIT seconds)."""
+    runs = {name: value.search for name, value in vars(textutil).items() if isinstance(value, re.Pattern)}
+    runs["parse_reference"] = parse_reference
     flagged = 0
     for shape, make in SHAPES.items():
-        for name, pattern in patterns.items():
-            times = []
-            for n in (4, 8, 12, 16, 20):
-                text = make(n)
-                started = time.monotonic()
-                pattern.search(text)
-                times.append(time.monotonic() - started)
-                if times[-1] > limit:
-                    break
-            if times[-1] > 0.01:
-                flagged += 1
-                print(f"{shape:<10} {name:<30} " + " ".join(f"{x:.3f}" for x in times), flush=True)
-    print(f"done: {len(patterns)} patterns, {flagged} slow")
+        for ending, tail in TAILS.items():
+            for name, run in runs.items():
+                times = []
+                for n in LENGTHS:
+                    times.append(_timed(run, make(n) + tail))
+                    if times[-1] > limit:
+                        break
+                if max(times) > (0.05 if name == "parse_reference" else 0.01):
+                    flagged += 1
+                    print(f"{shape:<13} {ending:<10} {name:<28} " + " ".join(f"{x:.3f}" for x in times[-6:]),
+                          flush=True)
+    print(f"done: {len(runs) - 1} patterns and parse_reference, {len(SHAPES)} shapes, {len(TAILS)} endings: "
+          f"{flagged} slow")
 
 
 if __name__ == "__main__":
