@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import unicodedata
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
@@ -26,7 +27,7 @@ _HEADING = re.compile(r"^\s*(references|bibliography|works cited|参考文献)\s
 # "...remains an open research challenge [5]. References"
 _TRAILING_HEADING = re.compile(r"^(.*[.!?。)\]])\s*(?:references|bibliography|works cited|参考文献)\s*[:：]?\s*$",
                                re.IGNORECASE)
-_LIST_NUMBER = re.compile(r"^\s*(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)])\s+")
+_LIST_NUMBER = re.compile(r"^\s*(?:\[(\d{1,3})\]|\((\d{1,3})\)|(\d{1,3})[.)])\s+")
 # What a thesis or paper puts after its reference list: the list ends at the first such heading.
 _AFTER_REFERENCES = re.compile(r"^\s*(?:appendix|appendices|acknowledge?ments?|supplementary\s+(?:materials?|information)"
                                r"|附录|致谢)\b(?=.{0,80}$)", re.IGNORECASE)
@@ -89,17 +90,91 @@ def split_passage(text: str) -> tuple[str, list[str]]:
     return text.strip(), []
 
 
+_NUMBER_PART = r"\d{1,3}(?:\s*[-‐‑–—−－]\s*\d{1,3})?"
+_NUMBER_MARKER = re.compile(rf"[\[［]\s*({_NUMBER_PART}(?:\s*[,;，；、]\s*{_NUMBER_PART})*)\s*[\]］]")
+_PAREN_YEAR = re.compile(r"[(（][^()（）\n]*\b(?:18|19|20)\d{2}[a-z]?\b[^()（）\n]*[)）]", re.IGNORECASE)
+_SUPERSCRIPT = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]")
+_CLAIM_DETAILS = re.compile(r"\b(?:no|not|never|neither|nor|without)\b|n['’]t\b|[-−+]?\d+(?:[.,]\d+)*%?",
+                            re.IGNORECASE)
+
+
+def _source_span(body: str, proposed: str) -> re.Match | None:
+    """Locate the proposed words in the original passage, tolerating wrapped PDF lines."""
+    parts = proposed.split()
+    if not parts:
+        return None
+    start = r"(?<!\w)" if re.match(r"\w", parts[0]) else ""
+    end = r"(?!\w)" if re.search(r"\w$", parts[-1]) else ""
+    return re.search(start + r"\s+".join(re.escape(part) for part in parts) + end, body, re.IGNORECASE)
+
+
+def _reference_positions(references: list[str]) -> dict[int, int]:
+    """A printed reference label points to its position in the list returned by the API."""
+    positions: dict[int, int] = {}
+    ambiguous = set()
+    for position, raw in enumerate(references, 1):
+        match = _LIST_NUMBER.match(unicodedata.normalize("NFKC", raw))
+        label = int(next(group for group in match.groups() if group)) if match else position
+        if label in positions:
+            ambiguous.add(label)
+        positions[label] = position
+    return {label: position for label, position in positions.items() if label not in ambiguous}
+
+
+def _numbered_references(markers: list[re.Match], positions: dict[int, int]) -> set[int]:
+    visible = set()
+    for marker in markers:
+        for part in re.split(r"[,;、]", unicodedata.normalize("NFKC", marker[1])):
+            ends = [int(number) for number in re.findall(r"\d+", part)]
+            visible.update(position for label, position in positions.items() if ends[0] <= label <= ends[-1])
+    return visible
+
+
+def _preserve_claim_details(claim: str, sentence: str, marker: re.Match) -> str:
+    """An isolated end citation covers the preceding text. Keep its quantities and qualifications."""
+    if not re.fullmatch(r"\s*[.!?。！？]*", sentence[marker.end():]):
+        return claim
+    original = (sentence[:marker.start()].rstrip() + sentence[marker.end():].strip()).strip()
+    source_details = _CLAIM_DETAILS.findall(unicodedata.normalize("NFKC", original).casefold())
+    claim_details = _CLAIM_DETAILS.findall(unicodedata.normalize("NFKC", claim).casefold())
+    return original if source_details != claim_details else claim
+
+
 def find_citations(body: str, references: list[str]) -> list[dict]:
     numbered = "\n".join(f"[{i}] {ref}" for i, ref in enumerate(references, 1))
     answer = llm.ask_json(EXTRACT_SYSTEM, f"Passage:\n{body}\n\nReference list:\n{numbered}", max_tokens=8000)
+    items = answer.get("citations")
+    if not isinstance(items, list):
+        return []
+    positions = _reference_positions(references)
+    numbered_body = bool(_NUMBER_MARKER.search(body))
     citations = []
-    for item in answer.get("citations") or []:
-        refs = [r for r in item.get("refs") or [] if isinstance(r, int) and 1 <= r <= len(references)]
-        claim = str(item.get("claim") or "").strip()
-        if refs and claim:
-            citations.append({"sentence": str(item.get("sentence") or claim).strip(), "claim": claim,
-                              "refs": list(dict.fromkeys(refs))})
-    return citations
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        proposed, claim, refs = (item.get(key) for key in ("sentence", "claim", "refs"))
+        if not isinstance(proposed, str) or not isinstance(claim, str) or not isinstance(refs, list):
+            continue
+        refs = list(dict.fromkeys(r for r in refs if type(r) is int and 1 <= r <= len(references)))
+        claim = claim.strip()
+        span = _source_span(body, proposed) if refs and claim else None
+        if span is None:
+            continue
+        sentence = span[0]
+        markers = list(_NUMBER_MARKER.finditer(sentence))
+        if not (_PAREN_YEAR.search(unicodedata.normalize("NFKC", sentence)) or _SUPERSCRIPT.search(sentence)):
+            if markers:
+                visible = _numbered_references(markers, positions)
+                # A range or a group may include several sources. Only a single visible work resolves a swap.
+                refs = list(visible) if len(visible) == 1 else [r for r in refs if r in visible]
+                if len(markers) == len(visible) == 1:
+                    claim = _preserve_claim_details(claim, sentence, markers[0])
+            elif numbered_body:
+                continue
+        if refs:
+            citations.append((span.start(), {"sentence": sentence, "claim": claim, "refs": refs}))
+    citations.sort(key=lambda citation: citation[0])
+    return [citation for _, citation in citations]
 
 
 # --- formatting papers for people -------------------------------------------------------------

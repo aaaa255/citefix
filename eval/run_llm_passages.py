@@ -64,6 +64,18 @@ def group(accept: list[str]) -> str:
     return "borderline" if SUPPORTED in accept else "flag"
 
 
+def _sentence_key(sentence: str) -> str:
+    return " ".join(sentence.split()).rstrip(".!?。！？").casefold()
+
+
+def match_citation(claims, label: dict, used: set[int]) -> int | None:
+    """Match the source sentence and reference first. Claims break ties within a sentence."""
+    sentence = _sentence_key(label["sentence"])
+    options = [i for i, claim in enumerate(claims)
+               if i not in used and claim.ref_number == label["ref"] and _sentence_key(claim.sentence) == sentence]
+    return max(options, key=lambda i: title_similarity(claims[i].claim, label.get("claim") or ""), default=None)
+
+
 def references_only(passages: list[dict]) -> int:
     """Step 1 on the labelled references, for checking a change to it without spending model calls."""
     right = total = 0
@@ -119,12 +131,7 @@ def main() -> int:
         claims = review.claims if review else []
         used = set()
         for cite in passage["citations"]:
-            options = [i for i, c in enumerate(claims) if c.ref_number == cite["ref"] and i not in used]
-            # Two citations of one reference in one sentence are told apart by their claims.
-            if cite.get("claim"):
-                best = max(options, key=lambda i: title_similarity(claims[i].claim, cite["claim"]), default=None)
-            else:
-                best = max(options, key=lambda i: title_similarity(claims[i].sentence, cite["sentence"]), default=None)
+            best = match_citation(claims, cite, used)
             if best is not None:
                 used.add(best)
             claim = claims[best] if best is not None else None
