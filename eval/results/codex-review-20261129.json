@@ -1,0 +1,216 @@
+{
+  "date": "2026-11-29",
+  "run_by": "Codex (AI)",
+  "baseline": "ff91525",
+  "before_pr_13": "deca018",
+  "offline_tests": {
+    "before": 159,
+    "after": 171
+  },
+  "parser_snapshots": {
+    "checked": 1157,
+    "changed_fields": 0
+  },
+  "parser_slow": {
+    "threshold_seconds": 0.2,
+    "flagged": 0
+  },
+  "parser_growth": {
+    "patterns": 55,
+    "shapes_before": 12,
+    "shapes_after": 13,
+    "endings": 3,
+    "flagged": 0
+  },
+  "ambiguous_author_list": {
+    "before_16_groups_seconds": 1.17,
+    "after_40_groups_seconds": 0.00028
+  },
+  "title_scores": {
+    "original_random": {
+      "count": 230,
+      "before_pr_13": 149,
+      "baseline": 203,
+      "after": 203
+    },
+    "fresh_random": {
+      "count": 229,
+      "before_pr_13": 133,
+      "baseline": 143,
+      "after": 143
+    }
+  },
+  "fresh_random": {
+    "seed": 29,
+    "publishers": 22,
+    "source_papers_shared_with_original": 0,
+    "reference_kinds": {
+      "doi": 234,
+      "no-doi": 74,
+      "fake": 30
+    },
+    "sample_sha256": "8ab6e14a53b6440ef1d5c403034fb6777fb00b10c91923e743627ba59239c7bb",
+    "source_paper_dois": [
+      "10.1038/s42003-020-01522-y",
+      "10.1186/s40425-019-0669-y",
+      "10.7759/cureus.106947",
+      "10.1186/s12872-026-06432-1",
+      "10.52711/0974-360x.2026.00367",
+      "10.15640/ijhs.v12p6",
+      "10.52428/20758944.v19iespecial.947",
+      "10.1656/045.031.0103",
+      "10.11648/j.mma.20210603.11",
+      "10.18698/2308-6033-2021-6-2084",
+      "10.11144/javeriana.uo41.ctml",
+      "10.1515/zkri-2016-1950",
+      "10.32028/jga.v4i.511",
+      "10.2478/helm-2023-0036",
+      "10.4057/jsr.66.39",
+      "10.1332/27523349y2024d000000017",
+      "10.22201/igl.05437652e.2015.4.2.147",
+      "10.21015/vtse.v11i2.1477",
+      "10.5005/ijcdas-63-2-95",
+      "10.38136/jgon.821169",
+      "10.35516/jjas.v20i2.1146",
+      "10.52971/18294316-2024.27.1-5",
+      "10.70462/cells.2025.1.005",
+      "10.1585/pfr.18.2405083",
+      "10.26140/anip-2021-1002-0055"
+    ]
+  },
+  "cached_step_1": {
+    "verified_format_improvements_checked_against_answer": 18,
+    "fake_references_verified": {
+      "before": 0,
+      "after": 0,
+      "count": 30
+    },
+    "sets": {
+      "existence": {
+        "count": 28,
+        "before": {
+          "not_found": 9,
+          "suspicious": 4,
+          "verified": 15
+        },
+        "after": {
+          "not_found": 9,
+          "suspicious": 4,
+          "verified": 15
+        },
+        "verdict_changes": 0
+      },
+      "llm_passages": {
+        "count": 30,
+        "before": {
+          "not_found": 1,
+          "verified": 29
+        },
+        "after": {
+          "not_found": 1,
+          "verified": 29
+        },
+        "verdict_changes": 0
+      },
+      "llm_passages_2": {
+        "count": 20,
+        "before": {
+          "not_found": 1,
+          "suspicious": 1,
+          "verified": 18
+        },
+        "after": {
+          "not_found": 1,
+          "suspicious": 1,
+          "verified": 18
+        },
+        "verdict_changes": 0
+      },
+      "oa_passages": {
+        "count": 29,
+        "before": {
+          "not_found": 1,
+          "suspicious": 2,
+          "verified": 26
+        },
+        "after": {
+          "not_found": 1,
+          "suspicious": 2,
+          "verified": 26
+        },
+        "verdict_changes": 0
+      },
+      "books": {
+        "count": 14,
+        "before": {
+          "not_found": 1,
+          "suspicious": 1,
+          "verified": 12
+        },
+        "after": {
+          "not_found": 1,
+          "suspicious": 1,
+          "verified": 12
+        },
+        "verdict_changes": 0
+      },
+      "real_refs": {
+        "count": 182,
+        "before": {
+          "not_found": 4,
+          "suspicious": 5,
+          "verified": 173
+        },
+        "after": {
+          "not_found": 4,
+          "suspicious": 5,
+          "verified": 173
+        },
+        "verdict_changes": 0
+      },
+      "random": {
+        "count": 356,
+        "before": {
+          "not_found": 67,
+          "suspicious": 48,
+          "verified": 241
+        },
+        "after": {
+          "not_found": 67,
+          "suspicious": 48,
+          "verified": 241
+        },
+        "verdict_changes": 0
+      },
+      "styles": {
+        "count": 498,
+        "before": {
+          "not_found": 8,
+          "suspicious": 25,
+          "verified": 465
+        },
+        "after": {
+          "not_found": 8,
+          "suspicious": 7,
+          "verified": 483
+        },
+        "verdict_changes": 18
+      }
+    }
+  },
+  "openalex_random_estimate": {
+    "blocked_requests_in_cached_comparison": 900,
+    "uncached_first_pass_keyword_searches": 322,
+    "first_pass_credits": 3220,
+    "distinct_uncached_keyword_searches": 837,
+    "distinct_uncached_filter_queries": 2,
+    "guarded_estimate_credits": 8372
+  },
+  "second_passage_support_labels": {
+    "draft_by": "Claude (AI)",
+    "completed_by": "Codex (AI)",
+    "remaining_labels_completed": 7,
+    "total_citations": 20,
+    "support_evaluation_run": false
+  }
+}
