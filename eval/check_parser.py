@@ -2,6 +2,7 @@
 
     python eval/check_parser.py score [--show SET|all]   titles (and first authors) read right, where the title is known
     python eval/check_parser.py save FILE                every reference's parsed title, first author and year
+    python eval/check_parser.py score-sample FILE          score any JSONL sample by shape, script and deposited DOI
     python eval/check_parser.py diff BEFORE AFTER        what changed between two saves
     python eval/check_parser.py slow [START]             references that take over 0.2 s to parse
     python eval/check_parser.py growth [LIMIT]           how each pattern's, and the parser's, time grows with longer
@@ -16,6 +17,8 @@ import json
 import re
 import sys
 import time
+import unicodedata
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +93,46 @@ def score(show=None):
     for name, (n, ok, a_ok) in totals.items():
         print(f"{name:<10} titles right {ok:>4}/{n:<4}"
               + (f"  first authors right {a_ok}/{n}" if name in ("styles", "books") else ""))
+
+
+def _reference_shape(reference):
+    if re.search(r'"[^"]+"|“[^”]+”|«[^»]+»', reference):
+        return "quoted fields"
+    if re.search(r"\((?:19|20)\d{2}[a-z]?\)", reference):
+        return "parenthesized year"
+    if re.search(r"\bet\s+al\b", reference, re.IGNORECASE):
+        return "et al."
+    return "other"
+
+
+def _scripts(reference):
+    script_names = {"LATIN", "CYRILLIC", "ARMENIAN", "CJK", "HIRAGANA", "KATAKANA", "HANGUL", "GREEK", "ARABIC"}
+    scripts = {unicodedata.name(char, "OTHER").split()[0] for char in reference if char.isalpha()} & script_names
+    return "+".join(sorted(scripts)) or "other"
+
+
+def sample_breakdown(rows, parse=parse_reference):
+    """Score only titles with an answer key. Format and script are observable traits of the input."""
+    buckets = defaultdict(lambda: {"rows": 0, "known_titles": 0, "right": 0})
+    for row in rows:
+        ref = row["reference"]
+        known_title = row.get("title")
+        correct = bool(known_title and right(parse(ref).title, known_title))
+        groups = (("all", "all"), ("shape", _reference_shape(ref)), ("script", _scripts(ref)),
+                  ("deposited_doi", "yes" if row.get("doi") else row.get("kind", "no")))
+        for group, name in groups:
+            bucket = buckets[group, name]
+            bucket["rows"] += 1
+            bucket["known_titles"] += bool(known_title)
+            bucket["right"] += correct
+    return dict(buckets)
+
+
+def score_sample(path):
+    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    for (group, name), value in sorted(sample_breakdown(rows).items()):
+        print(f"{group:14} {name:24} {value['right']:>3}/{value['known_titles']:<3} "
+              f"titles right in {value['rows']} references")
 
 
 def save(out):
@@ -204,6 +247,8 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "score":
         score(sys.argv[3] if len(sys.argv) > 3 and sys.argv[2] == "--show" else None)
+    elif mode == "score-sample":
+        score_sample(sys.argv[2])
     elif mode == "save":
         save(sys.argv[2])
     elif mode == "diff":
