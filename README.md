@@ -119,6 +119,14 @@ The model's rereading now supplies search terms. The original reference is still
 
 Codex (AI) completed seven remaining support labels in the second generated passage set from publisher and OpenAlex abstracts. Claude (AI) drafted the other labels. The cache-only checks had already covered step 1 for this set. The labels were fixed before running support judgments, and no person has reviewed them. The labels are in [the second passage set](eval/data/llm_passages_2.json). This round's counts and new sample provenance are in [the evaluation record](eval/results/codex-review-20261129.json).
 
+### Second passage set with the live model (November 29)
+
+Codex (AI) ran the 20 labelled citations once on the combined backend from draft PRs #16 and #17. Claude (AI) and Codex (AI) made the labels before the first support judgment. The combined tree passed 184 offline tests. All 18 correctly written real references verified, the wrong year was flagged, and the fabricated reference was reported as not found. All 20 citation locations matched, with no extras.
+
+Four of the 19 citations of real papers lacked an abstract in the app. Of the 15 judged, 12 were within the accepted label range. All 10 citations judged that should be flagged were flagged. The one clear pass was judged partially supported. The other two disagreements were stronger flags than the labels accept. The repair agent returned six paper replacements and ten rewrites. Two accepted rewrites drifted from battery state-of-charge estimation to speech recognition and fake-news detection even though the second judge found that the new papers supported the rewrites.
+
+The run took 84 seconds and used 750 OpenAlex credits and 84 DeepSeek calls. Two budget checks used two more OpenAlex credits, leaving 9,231. DeepSeek's public off-peak token prices give an estimate of CNY 0.29. The balance endpoint displayed CNY 49.35 before and after the evaluation and on the follow-up check. [Per-citation results](eval/results/llm-passages-20261129-174059.jsonl), [run metadata](eval/results/llm-passages-20261129-174059.summary.json), [DeepSeek prices](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/).
+
 Test sets and each round's results are in `eval/`; the round-by-round notes are in [README.zh-CN.md](README.zh-CN.md). The evaluation scripts keep the indexes' replies in `eval/.cache/` for a week, so a rerun does not spend the OpenAlex budget again (repeated runs on 2026-11-25 used up a day's budget); set `CITEFIX_EVAL_CACHE=0` for a fresh run, for example to time one.
 
 ## Credits

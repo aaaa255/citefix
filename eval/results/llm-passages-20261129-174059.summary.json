@@ -1,0 +1,89 @@
+{
+  "run_by": "Codex (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "pull_requests": [
+      16,
+      17
+    ],
+    "commits": [
+      "8d61a40f2e222d3178784c09b1c915e3f743e5af",
+      "1ac094da4fa0d80e7c0a88a60cbdbb2c77b5b553"
+    ],
+    "combined_tree": "6bc4a5e97771d2f073fa7d5e6604c413c00bc3f6",
+    "labels_sha256": "527aad3a4e37dd2d04c2f286c856ec289a23bfddfb180225b3b4cc5fb03db490"
+  },
+  "offline_tests_passed": 184,
+  "elapsed_seconds": 84,
+  "passages_checked": 4,
+  "references": {
+    "right": 20,
+    "total": 20,
+    "real_verified": 18,
+    "wrong_year_flagged": 1,
+    "fabricated_not_found": 1
+  },
+  "citation_locations": {
+    "found": 20,
+    "expected": 20,
+    "extra": 0
+  },
+  "support": {
+    "citations_with_real_papers": 19,
+    "no_abstract": 4,
+    "judged": 15,
+    "within_label": 12,
+    "should_flag_flagged": 10,
+    "should_flag_judged": 10,
+    "should_pass_passed": 0,
+    "should_pass_judged": 1
+  },
+  "repair": {
+    "total": 16,
+    "decisions": {
+      "revise_claim": 10,
+      "replace": 6
+    },
+    "checks": {
+      "supported": 14,
+      "partially_supported": 2
+    },
+    "rewrites_keeping_original_citation": 5,
+    "observed_topic_drift": [
+      {
+        "passage": "s2p02",
+        "ref": 2,
+        "from": "battery state of charge",
+        "to": "speech recognition"
+      },
+      {
+        "passage": "s2p02",
+        "ref": 4,
+        "from": "battery state of charge",
+        "to": "fake news detection"
+      }
+    ]
+  },
+  "openalex": {
+    "evaluation_credits": 750,
+    "budget_check_credits": 2,
+    "credits_remaining": 9231,
+    "evaluation_http_responses": 75
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 84,
+    "input_tokens": 226881,
+    "cached_input_tokens": 115072,
+    "output_tokens": 44588,
+    "list_price_estimate_cny": 0.29246244,
+    "list_price_source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "displayed_balance_before_cny": 49.35,
+    "displayed_balance_after_cny": 49.35
+  },
+  "rows_sha256": "0c496b3040932894c3b4d0e125290f25f448e568b4abbb2f56ac3d626bb15bd6"
+}
