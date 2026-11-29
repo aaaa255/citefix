@@ -97,10 +97,14 @@ _BOOK = re.compile(r"\[M(?:/OL)?\]|出版社|\bISBN\b|\b\d+(?:st|nd|rd|th)\s+[Ee
                    r"|Penguin|Giroux|Elsevier|Wiley|Springer)\b")
 _ISBN = re.compile(r"\bISBN(?:-1[03])?:?\s*((?:97[89][\s-]?)?(?:\d[\s-]?){9}[\dXx])\b")
 # The year right after the authors, as physics journals write it ("Namiki T 1999 IEEE Trans. Microw. Theory Tech.
-# 47 2003"), where a later number can look like a year.
+# 47 2003"), where a later number can look like a year. Initials ("T", "HA", "S C") are capitals with single spaces
+# between them, read one way only. When the pattern could read "HAB" as HAB, H+AB, HA+B or H+A+B, a long Vancouver
+# list with no year after its names took exponential time to fail: 22 names with two initials took seconds, and
+# 14 names with three took minutes.
+_RUN_OF_INITIALS = rf"{_UP}+(?:\s{_UP}+)*\s?"
 _YEAR_AFTER_NAMES = re.compile(
-    rf"^(?:{_NAME_WORD}(?:\s{_NAME_WORD})?\s(?:{_UP}{{1,3}}\s?)+,\s)*{_NAME_WORD}(?:\s{_NAME_WORD})?"
-    rf"\s(?:{_UP}{{1,3}}\s?)+(?:,?\s*et\s+al\.?)?\s+((?:19|20)\d{{2}})\b")
+    rf"^(?:{_NAME_WORD}(?:\s{_NAME_WORD})?\s{_RUN_OF_INITIALS},\s)*{_NAME_WORD}(?:\s{_NAME_WORD})?"
+    rf"\s{_RUN_OF_INITIALS}(?:,?\s*et\s+al\.?)?\s+((?:19|20)\d{{2}})\b")
 # The volume and first page (or article number) that close a reference: "Phys. Rev. E 87 042123",
 # "Nature 521, 436 (2015).", "Sci. Adv. 8 eabk3160", "Theory Tech.47 2003".
 _VOLUME_PAGE = re.compile(r"(?<!\d)(\d{1,4})\s*(?:\(\d{1,4}\))?\s*[,:]?\s+(?:pp?\.?\s*)?([A-Za-z]{0,4}\d{2,7})"

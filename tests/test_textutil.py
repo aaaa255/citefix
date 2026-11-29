@@ -265,6 +265,21 @@ class HouseStylesTest(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 0.5)
         self.assertEqual(ref.first_author, "Huang")
 
+    def test_a_long_vancouver_list_is_read_quickly(self):
+        # The pattern for a year right after the names could read "HAB" as HAB, H+AB, HA+B or H+A+B: 22 names with
+        # two initials took 7 seconds, 11 names with three took 3 seconds, and 14 took minutes.
+        import time
+        surnames = "Huang Wang Li Ren Zhao Hu Zhang Fan Xu Gu Cheng Yu Xia Wei Wu Xie Yin Liu Xiao Gao Guo Jiang".split()
+        for initials, count in (("HA", 22), ("HAB", 11)):
+            with self.subTest(initials):
+                names = ", ".join(f"{name} {initials}" for name in surnames[:count])
+                started = time.monotonic()
+                ref = parse_reference(f"{names}. Clinical features of patients infected with 2019 novel coronavirus "
+                                      "in Wuhan, China. Lancet. 2020;395:497-506.")
+                self.assertLess(time.monotonic() - started, 0.5)
+                self.assertEqual((ref.title, ref.first_author, ref.year), (
+                    "Clinical features of patients infected with 2019 novel coronavirus in Wuhan, China", "Huang", 2020))
+
 
 class OtherIdsTest(unittest.TestCase):
     def test_pubmed_ids_and_acl_anthology(self):
