@@ -2,12 +2,13 @@
 
 The model decides what to search for and which paper to suggest, but it can only suggest a paper
 that its own searches returned, its quote must appear in that paper's abstract, and a separate
-judge call has to agree that the abstract supports the claim. Otherwise the suggestion goes back
-to the agent with the reason.
+judge call has to agree that the abstract supports the claim and that the paper studies what the
+sentence is about. Otherwise the suggestion goes back to the agent with the reason.
 
 A rewritten claim goes through the same checks: it must name the paper whose abstract supports it,
 either the paper already cited (then the sentence keeps its citation) or one from the searches
-(then that paper replaces the citation), and the judge must find the rewrite fully supported.
+(then that paper replaces the citation), the judge must find the rewrite fully supported, and the
+rewrite must keep to the sentence's subject.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ Rules:
 - You may only suggest a paper that search_papers returned, by its id (P1, P2, ...), or the paper already cited, whose id is C when an index has it.
 - Prefer the paper that introduced the method or first reported the finding over later papers that use it.
 - Back the suggestion with one sentence copied word for word from that paper's abstract.
+- Keep to the sentence's subject: what it studies, in its application or setting. A paper that shares only a method with the sentence is not a source for it. A corrected claim may correct or narrow what the sentence says, but stays on that subject, and on the work the sentence names, if it names one.
 - If what you find contradicts the claim, or nothing supports it, do not force a citation: submit "revise_claim" with a corrected claim that says no more than one paper's abstract supports, and that paper's id, or "no_support_found". With C the sentence keeps its current citation; with a paper from your searches, that paper replaces it.
 - Finish by calling submit."""
 
@@ -232,9 +234,15 @@ def check_submission(args: dict, library: Library, claim: str,
     if not quote_in(quote, paper.abstract):
         return None, f"That quote is not in the abstract of {pid}. Copy a sentence exactly."
     if decision == REPLACE:
-        verdict = judge_support(claim, paper.title, paper.abstract, paper.year)
+        # The check reads the whole sentence, whose setting a claim split from it may leave out.
+        verdict = judge_support(claim, paper.title, paper.abstract, paper.year,
+                                suggested_for=original_sentence or claim)
         if verdict.verdict not in (SUPPORTED, PARTIAL):
             return None, f"An independent check found that {pid} does not support the claim: {verdict.explanation}"
+        if verdict.scope_preserved is not True:
+            return None, (f"An independent check found that citing {pid} changes the subject of the sentence: "
+                          f"{verdict.explanation} A paper that shares only a method with the sentence is not a "
+                          "source for it. Look for one on the sentence's own subject.")
         return RepairResult(REPLACE, paper, quote, explanation, check=verdict.verdict), ""
     revised = str(args.get("revised_claim") or "").strip()
     if not revised:
@@ -243,9 +251,10 @@ def check_submission(args: dict, library: Library, claim: str,
     # rewrite that changes the subject goes back to the agent, which may still find a paper for the original claim.
     verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim)
     if verdict.scope_preserved is not True:
-        return None, ("An independent check found that the rewrite is not about the same research object, task and "
-                      f"outcome as the original sentence: {verdict.explanation} Keep the original sentence's subject, "
-                      "or look for a paper that supports the original claim.")
+        return None, ("An independent check found that the rewrite changes the subject of the original sentence: "
+                      f"{verdict.explanation} Keep to what the sentence studies, and to the work it names, if it "
+                      "names one; correcting or narrowing what it says is fine. Or look for a paper that supports "
+                      "the original claim.")
     if verdict.verdict != SUPPORTED:
         return None, (f"An independent check found that the abstract of {pid} does not fully support the corrected "
                       f"claim: {verdict.explanation} Say no more than that abstract supports.")

@@ -10,8 +10,8 @@ from citefix.existence import NOT_FOUND, SUSPICIOUS, check_reference
 from citefix.repair import NONE_FOUND, REPLACE, REVISE, Library, RepairResult, check_submission, find_support
 from citefix.review import _check_claim, _reference_event, review_passage
 from citefix.sources import Candidate
-from citefix.support import (PARTIAL, REWRITE_SYSTEM, SUPPORTED, UNCLEAR, UNSUPPORTED, SupportResult,
-                             judge_support)
+from citefix.support import (PARTIAL, REPLACE_SYSTEM, REWRITE_SYSTEM, SUPPORTED, UNCLEAR, UNSUPPORTED,
+                             SupportResult, judge_support)
 from eval.run_llm_passages import references_only
 
 
@@ -161,7 +161,7 @@ class RewriteScopeTest(unittest.TestCase):
                 result, reason = self.submit(original, unrelated, unrelated, verdict)
                 # Sent back to the agent, like any other objection, not accepted and not the end of the search.
                 self.assertIsNone(result)
-                self.assertIn("same research object", reason)
+                self.assertIn("changes the subject", reason)
 
     def test_an_agent_sent_back_for_scope_can_still_find_a_paper_for_the_original_claim(self):
         original = "Deep networks outperform Kalman filters for state-of-charge estimation [3]."
@@ -180,10 +180,10 @@ class RewriteScopeTest(unittest.TestCase):
                 "decision": REPLACE, "paper_id": "P2", "quote": supporting})}}]},
         ])
 
-        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None):
+        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None, suggested_for=None):
             if original_claim:
                 return SupportResult(SUPPORTED, drifted, True, "It is about ageing, not estimation.", False)
-            return SupportResult(SUPPORTED, supporting, True, "")
+            return SupportResult(SUPPORTED, supporting, True, "", True)
 
         with patch("citefix.repair.llm.chat", side_effect=lambda *a, **k: (next(turns), "stop")), \
                 patch("citefix.repair.sources.openalex", return_value=papers), \
@@ -209,8 +209,63 @@ class RewriteScopeTest(unittest.TestCase):
         self.assertTrue(reason)
 
     def test_the_rewrite_check_judges_from_the_abstract_alone(self):
-        self.assertIn("Judge only from the abstract", REWRITE_SYSTEM)
-        self.assertIn("insufficient_evidence:", REWRITE_SYSTEM)
+        for system in (REWRITE_SYSTEM, REPLACE_SYSTEM):
+            self.assertIn("Judge only from the abstract", system)
+            self.assertIn("insufficient_evidence:", system)
+
+    def test_a_rewrite_may_correct_what_the_sentence_says_about_its_subject(self):
+        # Correcting a result is what a rewrite is for; only a change of subject is sent back.
+        self.assertIn("correct, narrow or weaken", REWRITE_SYSTEM)
+        self.assertNotIn("If unsure, answer false", REWRITE_SYSTEM)
+
+
+class ReplacementSubjectTest(unittest.TestCase):
+    sentence = "Under changing temperatures, a hybrid convolutional and recurrent network estimated battery charge [4]."
+    claim = "A hybrid convolutional and recurrent network estimated battery charge."
+
+    def test_the_replacement_check_reads_the_whole_sentence_and_asks_for_its_subject(self):
+        for answer, kept in (({"verdict": PARTIAL, "same_subject": True, "quote": ABSTRACT}, True),
+                             ({"verdict": PARTIAL, "same_subject": False, "quote": ABSTRACT}, False),
+                             ({"verdict": PARTIAL, "quote": ABSTRACT}, False)):
+            with self.subTest(answer=answer), patch("citefix.support.llm.ask_json", return_value=answer) as judge:
+                result = judge_support(self.claim, TITLE, ABSTRACT, 2020, suggested_for=self.sentence)
+                self.assertEqual(judge.call_args.args[0], REPLACE_SYSTEM)
+                self.assertIn(self.sentence, judge.call_args.args[1])
+                self.assertIn(self.claim, judge.call_args.args[1])
+                self.assertEqual((result.verdict, result.scope_preserved), (PARTIAL, kept))
+
+    def test_a_replacement_that_shares_only_a_method_goes_back_to_the_agent(self):
+        filler = " We describe the data, the models and the measurements in detail, and discuss their limits."
+        text = "A hybrid convolutional and recurrent network tagged names in news text."
+        battery = "A hybrid convolutional and recurrent network estimated the charge of lithium-ion cells."
+        papers = [Candidate("openalex", "Tagging names in text", 2016, ["Jo Park"], abstract=text + filler,
+                            doi="10.1/c"),
+                  Candidate("openalex", "Estimating battery charge", 2020, ["Mia Chen"], abstract=battery + filler,
+                            doi="10.1/d")]
+        turns = iter([
+            {"tool_calls": [{"id": "1", "function": {"name": "search_papers", "arguments": '{"query": "cnn lstm"}'}}]},
+            {"tool_calls": [{"id": "2", "function": {"name": "submit", "arguments": json.dumps({
+                "decision": REPLACE, "paper_id": "P1", "quote": text})}}]},
+            {"tool_calls": [{"id": "3", "function": {"name": "submit", "arguments": json.dumps({
+                "decision": REPLACE, "paper_id": "P2", "quote": battery})}}]},
+        ])
+        asked = []
+
+        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None, suggested_for=None):
+            asked.append(suggested_for)
+            return SupportResult(PARTIAL, "", True, "It tags names in text.", title == "Estimating battery charge")
+
+        with patch("citefix.repair.llm.chat", side_effect=lambda *a, **k: (next(turns), "stop")), \
+                patch("citefix.repair.sources.openalex", return_value=papers), \
+                patch("citefix.repair.sources.crossref", return_value=[]), \
+                patch("citefix.repair.sources.arxiv", return_value=[]), \
+                patch("citefix.repair.judge_support", side_effect=judge):
+            result = find_support(self.claim, "[4] X", "not supported", original_sentence=self.sentence)
+        self.assertEqual((result.decision, result.paper.title, result.check),
+                         (REPLACE, "Estimating battery charge", PARTIAL))
+        self.assertEqual([step.action for step in result.steps], ["search", "rejected", "submit"])
+        self.assertIn("changes the subject", result.steps[1].detail)
+        self.assertEqual(asked, [self.sentence, self.sentence])
 
 
 class NumberCoverageTest(unittest.TestCase):
