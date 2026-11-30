@@ -9,11 +9,12 @@ by copying parts of it, which then serve as search queries.
 from __future__ import annotations
 
 import dataclasses
+import html
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from functools import partial
+from functools import lru_cache, partial
 
 from . import llm, sources
 from .sources import Candidate
@@ -26,7 +27,7 @@ NOT_FOUND = "not_found"
 
 SAME_PAPER = 0.90  # title similarity at or above this counts as the same paper
 RELATED = 0.75  # below this, the closest record is a different paper
-DIFFERENT_TITLE = 0.50  # below this, a title the reference gives is another paper's, not the record's misspelt
+DIFFERENT_TITLE = 0.50  # below this, the titles are too different for the volume and page to settle the match
 
 _CJK = re.compile(r"[一-鿿]+")
 _PREPRINT = re.compile(r"\b(?:arxiv|biorxiv|medrxiv|chemrxiv|ssrn|corr|preprint)\b", re.IGNORECASE)
@@ -38,7 +39,8 @@ class Scored:
     score: float
     via: str  # "title": compared with the parsed title; "text": found inside the raw reference;
     # "fields": the record's author, year and title or volume and page are in the reference (_fields_agree);
-    # "details": its author, year, volume and page are, but the reference gives another title (_cites_other_title)
+    # "details": its author, year, volume and page are, but the reference gives another title (_cites_other_title);
+    # "venue": its author, year, volume and page are, but not its journal's name
     year_ok: bool | None
     author_ok: bool | None
     doi_match: bool | None = None  # the reference's DOI or arXiv id names this record; None when either has none
@@ -105,12 +107,130 @@ def _first_number(value: str | None) -> str | None:
     return (found.group(0).lstrip("0") or "0") if found else None
 
 
+_VENUE_STOP_WORDS = {"a", "and", "at", "de", "for", "in", "of", "on", "the"}
+
+
+def _venue_words(text: str) -> list[str]:
+    return [word for word in normalize(html.unescape(text)).split() if word not in _VENUE_STOP_WORDS]
+
+
+def _same_venue_word(a: str, b: str) -> bool:
+    short, long = sorted((a, b), key=len)
+    return a == b or ((len(short) >= 2 or short == "j") and long.startswith(short))
+
+
+# Words a journal's name loses when it is abbreviated: articles and prepositions (English, French, German, Italian).
+_JOURNAL_STOP_WORDS = {"and", "at", "de", "der", "des", "di", "du", "et", "for", "fur", "il", "in", "la", "le", "of",
+                       "on", "the", "und"}
+# Words of a journal's name that a reference may leave out before a series letter: "Nucl. Instrum. Methods Phys.
+# Res. A" for "... Physics Research Section A". A reference that keeps them abbreviates them like any other word.
+_OPTIONAL_WORDS = {"part", "section", "series"}
+# What follows a journal's name in a reference: its volume, or a word that comes before the volume.
+_VOLUME_WORDS = {"band", "bd", "issue", "no", "nr", "p", "pp", "t", "tom", "v", "vol", "volume"}
+
+
+def _journal_words(text: str) -> list[str]:
+    # A volume printed against the journal's name ("Opt. Express28") is a word of its own.
+    text = re.sub(r"(?<=[a-z])(?=[0-9])", " ", normalize(html.unescape(text)))
+    return [word for word in text.split() if word not in _JOURNAL_STOP_WORDS]
+
+
+def _abbreviates(short: str, word: str) -> bool:
+    """Is a cited word this word of a journal's name, or an abbreviation of it: its start ("Phys" for Physics),
+    a contraction that keeps its first letter ("Natl" for National, the "Ap" of "ApJ" for Astrophysical) or its
+    initial ("R." for Royal)?"""
+    if short == word:
+        return True
+    if not short or short[0] != word[0] or len(short) >= len(word) or short.isdigit():
+        return False
+    rest = iter(word[1:])
+    return all(char in rest for char in short[1:])
+
+
+@lru_cache(maxsize=4096)
+def _spells(token: str, words: tuple[str, ...]) -> bool:
+    """Does one cited word abbreviate several words of a journal's name, a part for each ("ApJ", "MNRAS", "JHEP")?"""
+    if not words:
+        return not token
+    return any(_abbreviates(token[:n], words[0]) and _spells(token[n:], words[1:])
+               for n in range(1, len(token) - len(words) + 2))
+
+
+def _names_journal(cited: list[str], name: list[str]) -> bool:
+    """Do consecutive cited words write this journal's name, in full or abbreviated? They must give the whole name,
+    or its first words (two at least) right before the volume: "Phil. Trans. R. Soc. A 374" for "Philosophical
+    Transactions of the Royal Society A: Mathematical, Physical and Engineering Sciences". Initials alone must also
+    come right before the volume ("A&A, 594"), so that authors' initials ("A. A. Smith") do not pass for a journal."""
+    def at_volume(i: int) -> bool:
+        return i == len(cited) or cited[i][0].isdigit() or cited[i] in _VOLUME_WORDS
+
+    # A state (i, j, worded): the cited words before i wrote name[:j], with a word of two letters or more if worded.
+    # What can follow a state does not depend on where its run started, so states are visited once in all.
+    stack, seen = [(start, 0, False) for start in range(len(cited))], set()
+    while stack:
+        i, j, worded = stack.pop()
+        if (j == len(name) and (worded or at_volume(i))) or (j >= 2 and at_volume(i)):
+            return True
+        if i == len(cited) or j == len(name) or (i, j, worded) in seen:
+            continue
+        seen.add((i, j, worded))
+        if name[j] in _OPTIONAL_WORDS:
+            stack.append((i, j + 1, worded))
+        token = cited[i]
+        if _abbreviates(token, name[j]):
+            stack.append((i + 1, j + 1, worded or len(token) > 1))
+        if len(token) <= 8:  # an acronym
+            stack.extend((i + 1, j + k, True) for k in range(2, min(len(token), len(name) - j) + 1)
+                         if _spells(token, tuple(name[j:j + k])))
+    return False
+
+
+def _venue_in_reference(ref: ParsedRef, cand: Candidate) -> bool:
+    """Is the record's journal named in the reference, in full or abbreviated? Then its volume and page can vouch
+    for the reference (_fields_agree)."""
+    venue = cand.venue or ""
+    # OpenAlex gives some journals two names joined by "/": "Physical review. B./Physical review. B".
+    parts = venue.split("/")
+    names = parts if len(parts) > 1 and all(len(normalize(part).split()) >= 2 for part in parts) else [venue]
+    # A catalogue may put the abbreviation and full name in the same field: "RöFo - Fortschritte …",
+    # "EPL (Europhysics Letters)". Treat the two forms as alternatives when the prefix is an acronym.
+    expanded = re.fullmatch(r"(\w{2,8})(?:\s+[-–—]\s+(.+)|\s+\(([^()]+)\))", venue)
+    if expanded and any(char.isupper() for char in expanded[1][1:]):
+        names.extend((expanded[1], expanded[2] or expanded[3]))
+    text = normalize(ref.text)
+    if ref.title and not _venue_fragment(ref, venue):
+        parsed, indexed = normalize(ref.title), normalize(cand.title)
+        # When the parser kept the venue in the title, remove just the indexed title.
+        title = indexed if indexed and parsed.startswith(indexed + " ") else parsed
+        text = f" {text} ".replace(f" {title} ", " ", 1)
+    cited = _journal_words(text)
+    return any(_names_journal(cited, words) for words in map(_journal_words, names) if words)
+
+
+def _venue_fragment(ref: ParsedRef, venue: str) -> bool:
+    """The parser can mistake the first abbreviation in a titleless reference for a title."""
+    title = ref.title or ""
+    words, journal = _venue_words(title), _venue_words(venue)
+    quoted = any(f"{left}{title}{right}" in ref.text for left, right in (('"', '"'), ("“", "”"), ("«", "»"),
+                                                                            ("‘", "’")))
+    return (not quoted and 0 < len(words) < len(journal) and len(words) <= 3
+            and all(len(word) <= 4 and _same_venue_word(word, full) for word, full in zip(words, journal)))
+
+
+def _title_first_book(text: str, title: str, author: str, cand: Candidate) -> bool:
+    """Some institutional books are cited with the title first and the full corporate author after it."""
+    group = normalize(author)
+    return (cand.venue_type == "book" and bool(title) and text.startswith(title + " ")
+            and len(group.split()) >= 3 and f" {group} " in f" {text[len(title):]} ")
+
+
 def _fields_agree(ref: ParsedRef, cand: Candidate) -> str | None:
     """Crossref's way of confirming a match without parsing the reference: the record's details are in it.
     The record's first author must be the reference's (or, when none was read, open it), and its year must be
-    there, with either most of its title ("title") or both its volume and first page ("numbers"). This finds
+    there, with either most of its title ("title") or its journal, volume and first page ("numbers"). This finds
     references in styles that leave the title out (AIP: "Y. LeCun, Y. Bengio, and G. Hinton, Nature 521, 436
-    (2015).") and ones whose title the parser could not tell apart. None when the details do not agree."""
+    (2015).") and ones whose title the parser could not tell apart. "venue" when the volume and page agree but
+    the record's journal is not written in the reference; None when the details do not agree."""
     if not cand.authors or not cand.year:
         return None
     first = cand.authors[0]
@@ -118,8 +238,13 @@ def _fields_agree(ref: ParsedRef, cand: Candidate) -> str | None:
     if ref.first_author:
         if not author_matches(ref.first_author, [first]):
             return None
-    elif len(surname) < 2 or surname not in normalize(ref.text).split()[:3]:
-        return None
+    else:
+        text = normalize(ref.text)
+        title = normalize(cand.title)
+        before_title = text.partition(title)[0] if title else text
+        if (len(surname) < 2 or surname not in before_title.split()[:3]) and not _title_first_book(
+                text, title, first, cand):
+            return None
     numbers = _numbers_in(ref)
     if not {str(cand.year - 1), str(cand.year), str(cand.year + 1)} & numbers:
         return None
@@ -128,15 +253,17 @@ def _fields_agree(ref: ParsedRef, cand: Candidate) -> str | None:
     if partial_similarity(cand.title, ref.text) >= 0.75 and not (cited and whole != cited and whole in cited):
         return "title"
     volume, page = _first_number(cand.volume), _first_number(cand.pages)
-    return "numbers" if volume and page and volume != page and {volume, page} <= numbers else None
+    if volume and page and volume != page and {volume, page} <= numbers:
+        return "numbers" if _venue_in_reference(ref, cand) else "venue"
+    return None
 
 
 def _cites_other_title(ref: ParsedRef, cand: Candidate) -> bool:
     """Does the reference give a title of its own that is clearly not the record's? Made-up references are often
     a real paper's author, year, journal, volume and pages under another paper's title, and a real paper is
-    sometimes cited under the title of another. A few words do not count, since the parser can take a journal's
-    name or a note for the title ("Phys", "Vol"), and nor does a title in another script, which cannot be compared."""
-    if not ref.title or len(normalize(ref.title).split()) < 4 or not _same_script(ref, cand):
+    sometimes cited under the title of another. An abbreviation from the matched journal is not a title,
+    and a title in another script cannot be compared this way."""
+    if not ref.title or not _same_script(ref, cand) or _venue_fragment(ref, cand.venue or ""):
         return False
     return max(title_similarity(ref.title, cand.title),
                title_similarity(main_title(ref.title), main_title(cand.title))) < DIFFERENT_TITLE
@@ -180,13 +307,17 @@ def score(ref: ParsedRef, cand: Candidate, named: bool = False) -> Scored:
     if (value < SAME_PAPER and cand.venue_type == "book" and author_ok and ref.title
             and normalize(cand.title) == normalize(main_title(ref.title))):
         value, via = SAME_PAPER, "title"
-    if value < SAME_PAPER:
+    if value < SAME_PAPER or (not ref.title and author_ok is None):
         agreed = _fields_agree(ref, cand)
-        # The record's volume and page vouch for the reference only when it does not name another paper.
-        if agreed == "title" or (agreed == "numbers" and not _cites_other_title(ref, cand)):
-            value, via = SAME_PAPER, "fields"
-        elif agreed == "numbers":
+        # The record's volume and page vouch for the reference only when it does not name another paper, and the
+        # reference names the record's journal; otherwise decide() says whose details they are.
+        other_title = agreed in ("numbers", "venue") and _cites_other_title(ref, cand)
+        if agreed == "title" or (agreed == "numbers" and not other_title):
+            value, via = max(value, SAME_PAPER), "fields"
+        elif other_title:
             via = "details"
+        elif agreed == "venue":
+            via = "venue"
     return Scored(cand, value, via, year_ok, author_ok, doi_match)
 
 
@@ -249,6 +380,15 @@ def decide(ref: ParsedRef, scored: list[Scored], doi_state: str | None = None) -
     verdict, reason, match = _decide(ref, scored, doi_state)
     details = [s for s in scored if s.via == "details"] if verdict != VERIFIED else []
     titled = match if match is not None and match.score >= SAME_PAPER else None
+    venue = [s for s in scored if s.via == "venue"] if verdict != VERIFIED and titled is None else []
+    if venue and not details:
+        # A real paper's first author, year, volume and page, with its journal written in a way not recognised
+        # (or another journal): too close to call it not found, not enough to call it verified.
+        real = max(venue, key=lambda s: (s.cand.doi is not None, s.year_ok is True))
+        where = f"DOI {real.cand.doi}" if real.cand.doi else (real.cand.url or real.cand.source)
+        return (SUSPICIOUS, f"The first author, year, volume and page are those of “{real.cand.title}” "
+                            f"({real.cand.venue or 'journal unknown'}, {real.cand.year}, {where}), but that journal's "
+                            "name could not be matched in this reference.", real)
     if not details or (titled is not None and titled.author_ok is not False):
         return verdict, reason, match
     # A real paper's first author, year, volume and page, under the title of another paper or of none in any index:
@@ -404,10 +544,9 @@ def check_reference(raw: str, model: bool = False) -> ExistenceResult:
     if verdict != VERIFIED and model:
         reread = _reread_with_model(ref, trace)
         if reread:
-            ref = reread
-            scored = [score(ref, s.cand, s.doi_match is True) for s in scored]
-            query = " ".join(str(part) for part in (ref.first_author, ref.title, ref.year) if part)
-            _run(ref, [("openalex", sources.openalex, ref.title), ("crossref", sources.crossref, query)], trace, scored)
+            query = " ".join(str(part) for part in (reread.first_author, reread.title, reread.year) if part)
+            _run(ref, [("openalex", sources.openalex, reread.title), ("crossref", sources.crossref, query)],
+                 trace, scored)
             verdict, reason, match = decide(ref, scored, doi_state)
 
     abstract, abstract_source = _pick_abstract(match, scored, trace)
@@ -437,8 +576,11 @@ def _reread_with_model(ref: ParsedRef, trace: list[Lookup]) -> ParsedRef | None:
     within = normalize(ref.text)
 
     def copied(value) -> str | None:
-        value = str(value or "").strip()
-        return value if normalize(value) and normalize(value) in within else None
+        if not isinstance(value, str):
+            return None
+        value = value.strip()
+        normalized = normalize(value)
+        return value if normalized and f" {normalized} " in f" {within} " else None
 
     title = copied(answer.get("title"))
     if not title or len(normalize(title)) < 6 or normalize(title) == normalize(ref.title or ""):
@@ -447,7 +589,7 @@ def _reread_with_model(ref: ParsedRef, trace: list[Lookup]) -> ParsedRef | None:
     surname = copied(answer.get("first_author_surname"))
     year = copied(answer.get("year"))
     return dataclasses.replace(ref, title=title, first_author=surname or ref.first_author,
-                               year=int(year[:4]) if year and year[:4].isdigit() else ref.year)
+                               year=int(year) if year and re.fullmatch(r"[0-9]{4}", year) else ref.year)
 
 
 def _ask_doi_system(ref: ParsedRef, trace: list[Lookup], scored: list[Scored]) -> str | None:
@@ -507,7 +649,7 @@ def _pick_abstract(match: Scored | None, scored: list[Scored], trace: list[Looku
     if not match or match.score < SAME_PAPER or match.cand.source == "openlibrary":
         return None, None  # a catalogue's book has no abstract to find
     year = match.cand.year
-    versions = [s for s in (match, *scored) if s.score >= SAME_PAPER
+    versions = [s for s in (match, *scored) if s.score >= SAME_PAPER and sources.same_work(match.cand, s.cand)
                 and (year is None or s.cand.year is None or abs(s.cand.year - year) <= 1)]
     # An index sometimes holds a README or the acknowledgments as the abstract; skip those.
     same = [s for s in versions if plausible_abstract(s.cand.title, s.cand.abstract)]
@@ -525,7 +667,7 @@ def _pick_abstract(match: Scored | None, scored: list[Scored], trace: list[Looku
         return None, None  # already asked arXiv for exactly this title
     try:
         for cand in sources.arxiv(title):
-            if title_similarity(cand.title, title) >= SAME_PAPER and plausible_abstract(cand.title, cand.abstract):
+            if sources.same_work(match.cand, cand) and plausible_abstract(cand.title, cand.abstract):
                 return cand.abstract, "arxiv"
     except Exception:
         pass

@@ -82,6 +82,18 @@ class PubMedAbstractTest(unittest.TestCase):
             self.assertEqual(_pick_abstract(match, [match], []), (abstract, "pubmed"))
         lookup.assert_called_once_with("10.1016/j.mce.2015.09.014")
 
+    def test_a_homonyms_abstract_is_not_used_for_the_verified_paper(self):
+        record = Candidate("openalex", SEIMON_TITLE, 2015, ["Radhika V. Seimon"])
+        homonym = Candidate("crossref", SEIMON_TITLE, 2015, ["Radhika Author"],
+                            abstract=(f"{SEIMON_TITLE} The study examined the effects in a separate sample "
+                                      "using a different protocol and collected measurements over time."))
+        with mock.patch("citefix.sources.openalex", return_value=[record, homonym]), \
+                mock.patch("citefix.sources.arxiv", return_value=[homonym]):
+            result = check_reference(SEIMON.raw)
+        self.assertEqual(result.verdict, VERIFIED)
+        self.assertEqual(result.match.cand.authors, record.authors)
+        self.assertIsNone(result.abstract)
+
     def test_a_pubmed_record_with_another_title_is_ignored(self):
         record = Candidate("openalex", SEIMON_TITLE, 2015, ["Radhika V. Seimon"], doi="10.1016/j.mce.2015.09.014")
         match = score(SEIMON, record)
@@ -208,7 +220,7 @@ class IdentifierTest(unittest.TestCase):
 
 
 DEEP_LEARNING = Candidate("crossref", "Deep learning", 2015, ["Yann LeCun", "Yoshua Bengio", "Geoffrey Hinton"],
-                          doi="10.1038/nature14539", volume="521", issue="7553", pages="436–444")
+                          doi="10.1038/nature14539", venue="Nature", volume="521", issue="7553", pages="436–444")
 
 
 class FieldsTest(unittest.TestCase):
@@ -236,8 +248,8 @@ class FieldsTest(unittest.TestCase):
     def test_physics_style_by_year_volume_and_article_number(self):
         raw = "Alicki R, Fannes M 2013 Phys. Rev. E 87 042123"
         record = Candidate("openalex", "Entanglement boost for extractable work from ensembles of quantum batteries",
-                           2013, ["Robert Alicki", "Mark Fannes"], doi="10.1103/physreve.87.042123", volume="87",
-                           pages="042123")
+                           2013, ["Robert Alicki", "Mark Fannes"], doi="10.1103/physreve.87.042123",
+                           venue="Physical Review E", volume="87", pages="042123")
         with mock.patch("citefix.sources.openalex", return_value=[]), \
                 mock.patch("citefix.sources.crossref", return_value=[]), \
                 mock.patch("citefix.sources.arxiv", return_value=[]), \
@@ -246,6 +258,87 @@ class FieldsTest(unittest.TestCase):
             result = check_reference(raw)
         by_numbers.assert_called_once_with(2013, "87", "042123")
         self.assertEqual((result.verdict, result.match.via), (VERIFIED, "fields"))
+
+    def test_the_same_volume_and_page_in_another_journal_do_not_verify(self):
+        raw = "Y. LeCun, Y. Bengio, and G. Hinton, Another Journal 521, 436 (2015)."
+        ref = parse_reference(raw)
+        self.assertIsNone(ref.title)
+        verdict, reason, match = decide(ref, [score(ref, DEEP_LEARNING)])
+        # Not verified, and not "not found" either: the details are a real paper's, which the reason names.
+        self.assertEqual((verdict, match.cand), (SUSPICIOUS, DEEP_LEARNING))
+        self.assertIn("“Deep learning”", reason)
+
+    def test_journal_abbreviations_in_titleless_references(self):
+        # Physics, chemistry and astronomy styles leave the title out and abbreviate the journal: by a word's start,
+        # a contraction ("Natl"), an initial ("R."), or an acronym ("ApJ", "MNRAS", "JHEP").
+        cases = [
+            ("B. P. Abbott et al., Phys. Rev. Lett. 116, 061102 (2016).", "Benjamin P. Abbott",
+             "Physical Review Letters", "116", "061102"),
+            ("L. Fu, Phys. Rev. B 93, 155101 (2016).", "Liang Fu",
+             "Physical review. B./Physical review. B", "93", "155101"),
+            ("O. M. Yaghi, J. Am. Chem. Soc. 137, 1234 (2016).", "Omar M. Yaghi",
+             "Journal of the American Chemical Society", "137", "1234-1240"),
+            ("J. Smith, Proc. Natl. Acad. Sci. USA 113, 7076 (2016).", "John Smith",
+             "Proceedings of the National Academy of Sciences", "113", "7076-7081"),
+            ("Smith, J., Riess, A. G., et al. 2016, ApJ, 826, 56", "John Smith",
+             "The Astrophysical Journal", "826", "56"),
+            ("Smith J., 2016, MNRAS, 460, 1270", "John Smith",
+             "Monthly Notices of the Royal Astronomical Society", "460", "1270-1285"),
+            ("Smith J., et al. 2016, A&A, 594, A13", "John Smith", "Astronomy and Astrophysics", "594", "A13"),
+            ("J. Smith, Phil. Trans. R. Soc. A 374, 20150202 (2016).", "John Smith",
+             "Philosophical Transactions of the Royal Society A Mathematical Physical and Engineering Sciences",
+             "374", "20150202"),
+            ("J. Smith, JHEP 05, 123 (2016).", "John Smith", "Journal of High Energy Physics", "2016", "123"),
+            ("J. Smith, Nucl. Instrum. Methods Phys. Res., Sect. A 600, 12 (2016).", "John Smith",
+             "Nuclear Instruments and Methods in Physics Research Section A Accelerators Spectrometers Detectors "
+             "and Associated Equipment", "600", "12-15"),
+            ("J. Smith, Z. Phys. 37, 863 (2016).", "John Smith", "Zeitschrift für Physik", "37", "863-867"),
+            ("J. Smith, Nucl. Instrum. Methods Phys. Res. A 600, 12 (2016).", "John Smith",
+             "Nuclear Instruments and Methods in Physics Research Section A", "600", "12-15"),
+            # From the random and published reference sets: "Part." is Particles, and a volume set against the name.
+            ("I. Ya. Aref’eva, Phys. Part. Nucl. 52, 512 (2016).", "I. Ya. Aref’eva",
+             "Physics of Particles and Nuclei", "52", "512-520"),
+            ("Rahmanzadeh M, Khavasi A 2016 Opt. Express28 16439", "Mahdi Rahmanzadeh", "Optics Express", "28",
+             "16439"),
+        ]
+        for raw, author, venue, volume, pages in cases:
+            with self.subTest(venue=venue):
+                ref = parse_reference(raw)
+                record = Candidate("openalex", "A paper whose title the reference leaves out", 2016, [author],
+                                   venue=venue, volume=volume, pages=pages)
+                self.assertEqual(decide(ref, [score(ref, record)])[0], VERIFIED)
+
+    def test_a_journal_is_not_read_from_authors_initials_or_a_shorter_name(self):
+        nature = dataclasses.replace(DEEP_LEARNING, venue="Nature Communications")
+        ref = parse_reference("Y. LeCun, Y. Bengio, and G. Hinton, Nature 521, 436 (2015).")
+        self.assertNotEqual(decide(ref, [score(ref, nature)])[0], VERIFIED)  # Nature is not Nature Communications
+        astro = Candidate("openalex", "A paper", 2016, ["A. A. Smith"], venue="Astronomy and Astrophysics",
+                          volume="21", pages="45")
+        ref = parse_reference("A. A. Smith, Another Journal 21, 45 (2016).")
+        self.assertNotEqual(decide(ref, [score(ref, astro)])[0], VERIFIED)  # "A. A." is not "A&A"
+
+    def test_journal_acronym_and_expansion_from_one_index_field(self):
+        cases = [
+            ("Dou F Q, Wang Y J, Sun J A 2020 Europhys. Lett. 131 43001",
+             Candidate("crossref", "Closed-loop three-level charged quantum battery", 2020, ["F Q Dou"],
+                       venue="EPL (Europhysics Letters)", volume="131", pages="43001")),
+            ("Vogl, T. J. et al. Transarterielle Chemoperfusion des Beckens-Ergebnisse bei symptomatischen "
+             "Rezidivtumoren und Lymphknotenmetastasen. Rofo 179(11), 1174–80. (2007).",
+             Candidate("crossref", "Transarterielle Chemoperfusion des Beckens", 2007, ["Thomas J. Vogl"],
+                       venue="RöFo - Fortschritte auf dem Gebiet der Röntgenstrahlen", volume="179", pages="1174–1180")),
+        ]
+        for raw, record in cases:
+            with self.subTest(venue=record.venue):
+                ref = parse_reference(raw)
+                self.assertEqual(decide(ref, [score(ref, record)])[0], VERIFIED)
+
+    def test_journal_remains_available_when_the_parser_attaches_it_to_the_title(self):
+        ref = parse_reference("Singh, M. P. (1999). An ontology for commitments in multiagent systems: "
+                              "Artificial Intelligence and Law, 7(1), 97–113.")
+        record = Candidate("crossref", "An ontology for commitments in multiagent systems:", 1999,
+                           ["Munindar P. Singh"], venue="Artificial Intelligence and Law", volume="7", pages="97–113")
+        self.assertIn(record.venue, ref.title)
+        self.assertEqual(decide(ref, [score(ref, record)])[0], VERIFIED)
 
     def test_print_year_after_online_year(self):
         ref = parse_reference("Clarke, R. I., Lee, J. H., & Clark, N. (2017). Why video game genres fail: A "
@@ -272,7 +365,8 @@ class FieldsTest(unittest.TestCase):
 
 ASHWAL = Candidate("crossref", "Risk factors for postpartum hemorrhage following cesarean delivery", 2022,
                    ["Eran Ashwal", "Ron Bergel Bson", "Amir Aviram"], doi="10.1080/14767058.2020.1834533",
-                   volume="35", issue="18", pages="3626-3630")
+                   venue="The Journal of Maternal-Fetal & Neonatal Medicine", volume="35", issue="18",
+                   pages="3626-3630")
 # A real paper's authors, year, journal, volume and pages under another paper's title.
 MIXED = parse_reference("Ashwal E, Bergel Bson R, Aviram A, Hadar E, Yogev Y, Hiersch L. Heart transplantation in "
                         "the cyclosporine era. J Matern Fetal Neonatal Med. 2022;35(18):3626-30.")
@@ -303,13 +397,19 @@ class MixedDetailsTest(unittest.TestCase):
         ref = parse_reference(MIXED.raw.replace("Heart transplantation in the cyclosporine era", ASHWAL.title))
         self.assertEqual(decide(ref, [score(ref, ASHWAL)])[0], VERIFIED)
 
+    def test_a_short_title_from_another_paper_is_still_a_conflict(self):
+        ref = parse_reference(MIXED.raw.replace("Heart transplantation in the cyclosporine era",
+                                                "Coral bleaching"))
+        self.assertEqual(ref.title, "Coral bleaching")
+        self.assertEqual(decide(ref, [score(ref, ASHWAL)])[0], SUSPICIOUS)
+
     def test_a_short_misread_title_does_not_count_as_another(self):
         # The parser can take a journal's name for the title; a few words are not another paper's title.
         ref = dataclasses.replace(parse_reference("I. Aref’eva, K. Rannu, and P. Slepov, Phys. Lett. B 792, 470 "
                                                   "(2019)."), title="Phys")
         record = Candidate("crossref", "Orientation dependence of confinement-deconfinement phase transition in "
                            "anisotropic media", 2019, ["Irina Aref’eva", "Kristina Rannu", "Pavel Slepov"],
-                           volume="792", pages="470-475")
+                           venue="Physics Letters B", volume="792", pages="470-475")
         self.assertEqual(decide(ref, [score(ref, record)])[0], VERIFIED)
 
 
@@ -346,6 +446,15 @@ class BookTest(unittest.TestCase):
         isbn.assert_called_once_with("9780262035613", year=2016)
         self.assertEqual(result.verdict, VERIFIED)
 
+    def test_title_first_book_can_match_by_its_full_institutional_author(self):
+        raw = ("National Science Education Standards. (1996). National committee on science education standards "
+               "and assessment, National Research Council. Washington DC: National Academy Press.")
+        book = Candidate("crossref", "National Science Education Standards", 1996,
+                         ["National Committee on Science Education Standards and Assessment"], venue_type="book",
+                         doi="10.17226/4962")
+        ref = parse_reference(raw)
+        self.assertEqual(decide(ref, [score(ref, book)])[0], VERIFIED)
+
     def test_another_book_with_the_same_title(self):
         other = Candidate("openalex", "机器学习", 2018, ["郭丰"])
         result, _, _ = checked_book("周志华. 机器学习[M]. 北京: 清华大学出版社, 2016.", found=[other])
@@ -363,7 +472,7 @@ class BookTest(unittest.TestCase):
 MESSY = "lecun yann / bengio y / hinton g -- deep learning -- nature vol 521 2015 pp 436"
 
 
-def read_by_model(answer: dict, title_search=()):
+def read_by_model(answer: dict, title_search=(), raw=MESSY):
     """check_reference with the model's reading given, and OpenAlex answering a title search with title_search."""
     searched = []
 
@@ -375,7 +484,7 @@ def read_by_model(answer: dict, title_search=()):
             mock.patch("citefix.sources.crossref", return_value=[]), \
             mock.patch("citefix.sources.arxiv", return_value=[]), \
             mock.patch("citefix.sources.pubmed_abstract", return_value=None):
-        return check_reference(MESSY, model=True), searched
+        return check_reference(raw, model=True), searched
 
 
 class ModelReadingTest(unittest.TestCase):
@@ -386,6 +495,16 @@ class ModelReadingTest(unittest.TestCase):
                                          [DEEP_LEARNING])
         self.assertIn("deep learning", searched)
         self.assertEqual(result.verdict, VERIFIED)
+
+    def test_a_model_cannot_replace_fields_with_details_from_a_note(self):
+        raw = ("Smith, A. (2020). Nonexistent article on urban drainage. "
+               "Deep Learning, 521, 436. Note: LeCun 2015.")
+        result, searched = read_by_model({"title": "Deep Learning", "first_author_surname": "LeCun", "year": "2015"},
+                                         [DEEP_LEARNING], raw)
+        self.assertIn("Deep Learning", searched)
+        self.assertEqual((result.parsed.title, result.parsed.first_author, result.parsed.year),
+                         ("Nonexistent article on urban drainage", "Smith", 2020))
+        self.assertNotEqual(result.verdict, VERIFIED)
 
     def test_a_title_not_in_the_reference_is_ignored(self):
         result, searched = read_by_model({"title": "Deep Learning: Methods and Applications", "year": "2015"},

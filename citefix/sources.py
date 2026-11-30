@@ -17,7 +17,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .textutil import normalize
+from .textutil import normalize, title_similarity
 
 USER_AGENT = "citefix-prototype/0.1 (research prototype)"
 TIMEOUT_S = {"crossref": 12, "openalex": 12, "semantic_scholar": 12, "arxiv": 10, "pubmed": 12, "doi": 12,
@@ -54,6 +54,30 @@ class Candidate:
     issue: str | None = None
     pages: str | None = None  # "1929–1958", or one page or article number such as "e308"
     arxiv_id: str | None = None  # "2304.03442", for a record that came from arXiv
+
+
+def _name_parts(name: str) -> tuple[str, str]:
+    family, comma, given = name.partition(",")
+    words = normalize(family).split()
+    if not words:
+        return "", ""
+    given_words = normalize(given).split() if comma else words[:-1]
+    return words[-1], given_words[0] if given_words else ""
+
+
+def same_work(a: Candidate, b: Candidate) -> bool:
+    """A shared identifier, or a matching title and first author, can link records across indexes."""
+    if a is b or (a.doi and b.doi and a.doi.lower() == b.doi.lower()):
+        return True
+    if a.arxiv_id and b.arxiv_id and a.arxiv_id.lower() == b.arxiv_id.lower():
+        return True
+    if not a.authors or not b.authors or title_similarity(a.title, b.title) < 0.9:
+        return False
+    family_a, given_a = _name_parts(a.authors[0])
+    family_b, given_b = _name_parts(b.authors[0])
+    same_given = (not given_a or not given_b or given_a == given_b
+                  or (min(len(given_a), len(given_b)) == 1 and given_a[0] == given_b[0]))
+    return bool(family_a and family_a == family_b and same_given)
 
 
 class SourceError(Exception):

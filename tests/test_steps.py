@@ -16,10 +16,26 @@ ABSTRACT = ("We propose a new simple network architecture, the Transformer, base
 
 
 class QuoteTest(unittest.TestCase):
-    def test_exact_and_near_copies_count(self):
+    def test_exact_and_punctuation_only_copies_count(self):
         self.assertTrue(quote_in("based solely on attention mechanisms, dispensing with recurrence", ABSTRACT))
         self.assertTrue(quote_in("We propose a new simple network architecture the Transformer based solely "
-                                 "on attention mechanism", ABSTRACT))
+                                 "on attention mechanisms", ABSTRACT))
+
+    def test_another_kind_of_hyphen_or_dash_counts(self):
+        # Publishers print U+2010 hyphens, en dashes and minus signs where a model copying the sentence types "-".
+        text = ("We enrolled 120 patients with COVID‐19 in a double‐blind, long‑term trial from "
+                "2010–2020—the largest so far. Mortality fell by −4.8 points with trans­fusion.")
+        self.assertTrue(quote_in("We enrolled 120 patients with COVID-19 in a double-blind, long-term trial "
+                                 "from 2010-2020, the largest so far.", text))
+        self.assertTrue(quote_in("Mortality fell by -4.8 points with transfusion.", text))
+        self.assertTrue(quote_in("Mortality fell by −4.8 points", "Mortality fell by -4.8 points."))
+
+    def test_omitting_a_negation_or_negative_sign_does_not_count(self):
+        text = "We found the treatment did not improve the primary outcome in our study. The effect was -4.8."
+        self.assertFalse(quote_in("We found the treatment did improve the primary outcome in our study.", text))
+        self.assertFalse(quote_in("The effect was 4.8.", text))
+        self.assertFalse(quote_in("Mortality fell by 4.8 points", "Mortality fell by −4.8 points."))
+        self.assertFalse(quote_in("We enrolled 120 patients", "We enrolled 12 patients."))
 
     def test_invented_quote_does_not_count(self):
         self.assertFalse(quote_in("Transformers outperform convolutional networks on ImageNet.", ABSTRACT))
@@ -83,9 +99,11 @@ class SubmissionTest(unittest.TestCase):
         self.library = Library()
         self.pid = self.library.add(Candidate("arxiv", "Attention Is All You Need", 2017, ["Ashish Vaswani"],
                                               abstract=ABSTRACT))
+        self.library.shown.add(self.pid)
 
-    def test_same_title_gets_same_id(self):
-        self.assertEqual(self.library.add(Candidate("openalex", "Attention is all you need.", 2017)), self.pid)
+    def test_same_work_gets_same_id(self):
+        copy = Candidate("openalex", "Attention is all you need.", 2017, ["Vaswani, Ashish"])
+        self.assertEqual(self.library.add(copy), self.pid)
 
     def test_unknown_paper_is_rejected(self):
         outcome, objection = check_submission({"decision": "replace", "paper_id": "P9", "quote": "x",
@@ -121,6 +139,7 @@ class RewriteTest(unittest.TestCase):
         self.cited = Candidate("openalex", "Attention Is All You Need", 2017, ["Ashish Vaswani"], abstract=ABSTRACT)
         self.library = Library(self.cited)
         self.other = self.library.add(Candidate("arxiv", "Another paper", 2020, ["Ann Author"], abstract=ABSTRACT))
+        self.library.shown.add(self.other)
 
     def submit(self, pid, revised=REWRITE):
         return check_submission({"decision": REVISE, "paper_id": pid, "quote": QUOTE, "revised_claim": revised,
@@ -128,7 +147,8 @@ class RewriteTest(unittest.TestCase):
 
     def test_cited_paper_is_c_and_searches_count_from_p1(self):
         self.assertEqual(self.other, "P1")
-        self.assertEqual(self.library.add(Candidate("crossref", "Attention is all you need.", 2017)), CITED)
+        copy = Candidate("crossref", "Attention is all you need.", 2017, ["Vaswani, Ashish"])
+        self.assertEqual(self.library.add(copy), CITED)
 
     def test_rewrite_supported_by_the_cited_paper_keeps_the_citation(self):
         with judged(SUPPORTED):
@@ -198,7 +218,7 @@ class SplitPassageTest(unittest.TestCase):
         self.assertEqual(refs, ["周志华. 机器学习[M]. 2016."])
 
     def test_the_list_ends_at_an_appendix(self):
-        for heading in ("Appendices", "Appendix A. Earlier experiments", "Acknowledgments", "附录"):
+        for heading in ("Appendices", "Appendix A. Earlier experiments", "Acknowledgments", "附录", "附录一", "附录A：实验"):
             with self.subTest(heading=heading):
                 _, refs = split_passage("Claim [1].\n\nReferences\n[1] A. (2020). T.\n[2] B. (2021). U.\n"
                                         f"{heading}\nChapter 3 ran the experiments below.\n\nTable A.1 lists them.")
@@ -256,6 +276,28 @@ class VersionTest(unittest.TestCase):
         other = Candidate("openalex", "Denoising Diffusion Probabilistic Models", 2023, ["Maria Lopez"],
                           venue_type="journal", abstract=DIFFUSION)
         self.assertNotEqual(library.add(preprint()), library.add(other))
+
+    def test_a_first_given_name_alone_does_not_merge_two_papers(self):
+        library = Library()
+        pid = library.add(preprint())
+        for author in ("Jonathan Lopez", "James Ho"):
+            with self.subTest(author=author):
+                other = Candidate("openalex", preprint().title, 2020, [author], abstract=DIFFUSION)
+                self.assertNotEqual(pid, library.add(other))
+
+    def test_results_beyond_the_display_limit_cannot_be_submitted(self):
+        records = [Candidate("openalex", f"Diffusion models {n}", 2020, ["Jonathan Ho"], abstract=DIFFUSION)
+                   for n in range(9)]
+        library = Library()
+        with mock.patch("citefix.sources.openalex", return_value=records):
+            shown, _ = search(library, "diffusion models", None)
+        self.assertEqual([row["id"] for row in shown], [f"P{n}" for n in range(1, 9)])
+        with judged(SUPPORTED) as judge:
+            outcome, objection = check_submission({"decision": "replace", "paper_id": "P9", "quote": DIFFUSION},
+                                                  library, "claim")
+        self.assertIsNone(outcome)
+        self.assertIn("search_papers returned", objection)
+        judge.assert_not_called()
 
     def test_a_search_shows_one_record_with_the_published_venue(self):
         with mock.patch("citefix.sources.openalex", return_value=[proceedings()]),                 mock.patch("citefix.sources.arxiv", return_value=[preprint()]),                 mock.patch("citefix.sources.crossref", return_value=[]):
