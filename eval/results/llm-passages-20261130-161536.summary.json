@@ -1,0 +1,77 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)"
+  ],
+  "dataset": "eval/data/llm_passages.json",
+  "git": {
+    "base": "main at 585fc87 (pull requests #16, #17 and #18 merged)",
+    "change": "this commit",
+    "tree": "3fa4b9f0ad95e24973ff77ac63be28e42c822158",
+    "labels_sha256": "d464402f9a7b0f83895a8aa5524aa63fc0d053ee167aa5b76e9a7f8c2a124c6c"
+  },
+  "offline_tests_passed": 217,
+  "elapsed_seconds": 143,
+  "references": {
+    "right": 30,
+    "total": 30
+  },
+  "citations_found": "30/30",
+  "this_run": {
+    "judged": 29,
+    "within_label": 29,
+    "repairs": 25,
+    "decisions": {
+      "revise_claim": 22,
+      "replace": 3
+    },
+    "checks": {
+      "supported": 22,
+      "partially_supported": 3
+    },
+    "rewrites_keeping_original_citation": 13,
+    "rewrites": 22,
+    "searches": 44,
+    "answers_sent_back": 1,
+    "sent_back_for_the_subject": 0
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 111,
+    "input_tokens": 242073,
+    "cached_input_tokens": 131577,
+    "output_tokens": 77513,
+    "list_price_estimate_cny": 0.4232,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 6523,
+    "credits_after_this_run_and_one_check": 6082,
+    "evaluation_credits": 440
+  },
+  "compared_with": {
+    "file": "eval/results/llm-passages-20261130-144326.jsonl",
+    "note": "the same day, before this change",
+    "judged": 29,
+    "within_label": 26,
+    "repairs": 26,
+    "decisions": {
+      "revise_claim": 25,
+      "replace": 1
+    },
+    "checks": {
+      "supported": 26
+    },
+    "rewrites_keeping_original_citation": 7,
+    "rewrites": 25,
+    "searches": 94,
+    "answers_sent_back": 1,
+    "sent_back_for_the_subject": 0,
+    "calls": 146,
+    "elapsed_seconds": 171,
+    "list_price_estimate_cny": 0.5454
+  },
+  "read_by": "Claude (AI)",
+  "suggestions_on_another_application": [],
+  "rows_sha256": "91ffac077bb5035e8188a0c8d3b7790352a8e3d1b376e65c4c80cc630a24e9f1"
+}

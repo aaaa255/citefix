@@ -33,9 +33,10 @@ MAX_TURNS = 10
 MAX_SEARCHES = 5
 MAX_REJECTIONS = 3
 
-SYSTEM = """You help a student fix a citation. A sentence in their manuscript cites a paper that does not support it, or a reference that does not exist. Find a real paper that supports the claim.
+SYSTEM = """You help a student fix a citation. A sentence in their manuscript cites a paper that does not fully support it, or a reference that does not exist. Fix it with a real paper that supports what the sentence says.
 
 Rules:
+- The student chose the cited paper, C, and has probably read it. When C's abstract supports part of the claim, try C first, before any search: submit "revise_claim" with paper_id C and a corrected claim that says what C's abstract supports. Search for another paper only when C's abstract is about something else, or when what it supports would drop the point the sentence is there to make.
 - Use search_papers to find papers. You may search up to 5 times, with different keywords each time.
 - You may only suggest a paper that search_papers returned, by its id (P1, P2, ...), or the paper already cited, whose id is C when an index has it.
 - Prefer the paper that introduced the method or first reported the finding over later papers that use it.
