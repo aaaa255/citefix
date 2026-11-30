@@ -7,10 +7,11 @@ from unittest.mock import patch
 from citefix import sources
 from citefix.citation_coverage import unchecked_numbers
 from citefix.existence import NOT_FOUND, SUSPICIOUS, check_reference
-from citefix.repair import NONE_FOUND, REVISE, Library, check_submission
-from citefix.review import _check_claim, review_passage
+from citefix.repair import NONE_FOUND, REPLACE, REVISE, Library, RepairResult, check_submission, find_support
+from citefix.review import _check_claim, _reference_event, review_passage
 from citefix.sources import Candidate
-from citefix.support import SUPPORTED, UNCLEAR, UNSUPPORTED, SupportResult, judge_support
+from citefix.support import (PARTIAL, REWRITE_SYSTEM, SUPPORTED, UNCLEAR, UNSUPPORTED, SupportResult,
+                             judge_support)
 from eval.run_llm_passages import references_only
 
 
@@ -36,11 +37,34 @@ class EvidenceIdentityTest(unittest.TestCase):
         self.assertIsNone(reference.abstract)
         # A cached or older result carrying an abstract must still pass the gate at the judging boundary.
         reference.abstract = ABSTRACT
-        with patch("citefix.review.judge_support") as judge, patch("citefix.review.find_support") as repair:
-            checked = _check_claim(0, CLAIM, 1, reference, True, lambda *_: None)
+        events = []
+        with patch("citefix.review.judge_support") as judge, \
+                patch("citefix.review.find_support", return_value=RepairResult(NONE_FOUND, None, "", "")) as repair:
+            checked = _check_claim(0, CLAIM, 1, reference, True, lambda kind, data: events.append((kind, data)))
         self.assertEqual(checked.skip_reason, "identity_unconfirmed")
+        self.assertEqual(events[0][1]["kind"], "identity_unconfirmed")
         judge.assert_not_called()
-        repair.assert_not_called()
+        # The agent still looks for a paper that supports the sentence, without the unconfirmed one to keep.
+        repair.assert_called_once()
+        self.assertIsNone(repair.call_args.kwargs["cited_paper"])
+
+    def test_a_retracted_paper_is_not_judged_but_a_replacement_is_sought(self):
+        paper = Candidate("openalex", TITLE, 2020, ["Li Wang"], abstract=ABSTRACT, retracted=True)
+        with patch("citefix.sources.openalex", return_value=[paper]), \
+                patch("citefix.sources.crossref", return_value=[]), \
+                patch("citefix.sources.arxiv", return_value=[]), \
+                patch("citefix.sources.openlibrary", return_value=[]), \
+                patch("citefix.sources.has_semantic_scholar_key", return_value=False):
+            reference = check_reference(REFERENCE)
+        self.assertEqual(reference.verdict, SUSPICIOUS)
+        events = []
+        with patch("citefix.review.judge_support") as judge, \
+                patch("citefix.review.find_support", return_value=RepairResult(NONE_FOUND, None, "", "")) as repair:
+            checked = _check_claim(0, CLAIM, 1, reference, True, lambda kind, data: events.append((kind, data)))
+        self.assertEqual((checked.skip_reason, events[0][1]["kind"]), ("retracted", "retracted"))
+        self.assertIn("retracted", checked.note)
+        judge.assert_not_called()
+        self.assertIsNone(repair.call_args.kwargs["cited_paper"])
 
     def test_a_wrong_year_can_still_be_judged_when_the_cited_doi_and_author_agree(self):
         doi = "10.1111/example.12003"
@@ -69,9 +93,13 @@ class EvidenceIdentityTest(unittest.TestCase):
         self.assertEqual(failed.verdict, SUSPICIOUS)
         self.assertFalse(empty.lookup_unavailable)
         self.assertEqual(empty.verdict, NOT_FOUND)
+        # The page is told, so that it says "could not check" rather than "details differ".
+        self.assertTrue(_reference_event(1, failed)["unavailable"])
+        self.assertFalse(_reference_event(1, empty)["unavailable"])
+        events = []
         with patch("citefix.review.find_support") as repair:
-            result = _check_claim(0, CLAIM, 1, failed, True, lambda *_: None)
-        self.assertEqual(result.skip_reason, "lookup_unavailable")
+            result = _check_claim(0, CLAIM, 1, failed, True, lambda kind, data: events.append((kind, data)))
+        self.assertEqual((result.skip_reason, events[0][1]["kind"]), ("lookup_unavailable", "lookup_unavailable"))
         repair.assert_not_called()
 
 
@@ -98,6 +126,20 @@ class AbstractJudgmentTest(unittest.TestCase):
             result = judge_support(CLAIM["claim"], TITLE, ABSTRACT)
         self.assertEqual(result.verdict, UNSUPPORTED)
 
+    def test_a_negative_without_a_quote_stands(self):
+        # An abstract about something else has no sentence to quote, and the judge is told to leave the quote empty
+        # then: in recorded passage runs, 13 of 19 "not supported" verdicts came without one.
+        with patch("citefix.support.llm.ask_json", return_value={"verdict": UNSUPPORTED, "quote": "",
+                                                                  "explanation": "It is about speech recognition."}):
+            result = judge_support(CLAIM["claim"], TITLE, ABSTRACT)
+        self.assertEqual((result.verdict, result.quote), (UNSUPPORTED, ""))
+
+    def test_a_positive_still_needs_its_quote(self):
+        for verdict in (SUPPORTED, PARTIAL):
+            with self.subTest(verdict=verdict), \
+                    patch("citefix.support.llm.ask_json", return_value={"verdict": verdict, "quote": ""}):
+                self.assertEqual(judge_support(CLAIM["claim"], TITLE, ABSTRACT).verdict, UNCLEAR)
+
 
 class RewriteScopeTest(unittest.TestCase):
     def submit(self, original, revised, abstract, verdict):
@@ -117,9 +159,41 @@ class RewriteScopeTest(unittest.TestCase):
             with self.subTest(unrelated=unrelated):
                 verdict = {"verdict": SUPPORTED, "scope_preserved": False, "quote": unrelated}
                 result, reason = self.submit(original, unrelated, unrelated, verdict)
-                self.assertEqual(result.decision, NONE_FOUND)
-                self.assertIsNone(result.paper)
-                self.assertEqual(reason, "")
+                # Sent back to the agent, like any other objection, not accepted and not the end of the search.
+                self.assertIsNone(result)
+                self.assertIn("same research object", reason)
+
+    def test_an_agent_sent_back_for_scope_can_still_find_a_paper_for_the_original_claim(self):
+        original = "Deep networks outperform Kalman filters for state-of-charge estimation [3]."
+        drifted = "Lithium-ion cells degrade faster at high temperature."
+        supporting = "A convolutional network estimated state of charge better than Kalman filters on three datasets."
+        filler = " We describe the data, the models and the measurements in detail, and discuss their limits."
+        papers = [Candidate("openalex", "Battery cells and temperature", 2020, ["Ann Lee"], abstract=drifted + filler,
+                            doi="10.1/a"),
+                  Candidate("openalex", "CNN state of charge", 2021, ["Bo Kim"], abstract=supporting + filler,
+                            doi="10.1/b")]
+        turns = iter([
+            {"tool_calls": [{"id": "1", "function": {"name": "search_papers", "arguments": '{"query": "soc"}'}}]},
+            {"tool_calls": [{"id": "2", "function": {"name": "submit", "arguments": json.dumps({
+                "decision": REVISE, "paper_id": "P1", "quote": drifted, "revised_claim": drifted})}}]},
+            {"tool_calls": [{"id": "3", "function": {"name": "submit", "arguments": json.dumps({
+                "decision": REPLACE, "paper_id": "P2", "quote": supporting})}}]},
+        ])
+
+        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None):
+            if original_claim:
+                return SupportResult(SUPPORTED, drifted, True, "It is about ageing, not estimation.", False)
+            return SupportResult(SUPPORTED, supporting, True, "")
+
+        with patch("citefix.repair.llm.chat", side_effect=lambda *a, **k: (next(turns), "stop")), \
+                patch("citefix.repair.sources.openalex", return_value=papers), \
+                patch("citefix.repair.sources.crossref", return_value=[]), \
+                patch("citefix.repair.sources.arxiv", return_value=[]), \
+                patch("citefix.repair.judge_support", side_effect=judge):
+            result = find_support("Deep networks outperform Kalman filters.", "[3] X", "not supported",
+                                  original_sentence=original)
+        self.assertEqual((result.decision, result.paper.title), (REPLACE, "CNN state of charge"))
+        self.assertEqual([step.action for step in result.steps], ["search", "rejected", "submit"])
 
     def test_rewrite_can_narrow_certainty_within_the_same_topic(self):
         original = "Calibration always reduced fluctuations in battery readings."
@@ -130,8 +204,13 @@ class RewriteScopeTest(unittest.TestCase):
 
     def test_missing_scope_confirmation_never_accepts_a_rewrite(self):
         revised = CLAIM["claim"]
-        result, _ = self.submit(revised, revised, revised, {"verdict": SUPPORTED, "quote": revised})
-        self.assertEqual(result.decision, NONE_FOUND)
+        result, reason = self.submit(revised, revised, revised, {"verdict": SUPPORTED, "quote": revised})
+        self.assertIsNone(result)
+        self.assertTrue(reason)
+
+    def test_the_rewrite_check_judges_from_the_abstract_alone(self):
+        self.assertIn("Judge only from the abstract", REWRITE_SYSTEM)
+        self.assertIn("insufficient_evidence:", REWRITE_SYSTEM)
 
 
 class NumberCoverageTest(unittest.TestCase):

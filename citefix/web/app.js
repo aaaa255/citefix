@@ -40,7 +40,7 @@ const REFERENCE = {
 const SOURCES = { openalex: 'OpenAlex', crossref: 'Crossref', arxiv: 'arXiv', semantic_scholar: 'Semantic Scholar' };
 const TONE_RANK = { ok: 0, pending: 1, warn: 2, bad: 3 };
 // "Cite instead" needs a citation that clearly fails; a paper found for any other one is only a possible source.
-const CLEAR_FAILURE = new Set(['reference_not_found', 'not_supported']);
+const CLEAR_FAILURE = new Set(['reference_not_found', 'retracted', 'not_supported']);
 const MARKER = /\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g;
 const LIST_NUMBER = /^\s*(?:\[\d+\]|\(\d+\)|\d+[.)])\s+/;
 
@@ -530,12 +530,18 @@ const handlers = {
   note(e) {
     const pair = pairFor(e);
     if (!pair) return;
-    const missing = e.kind === 'reference_not_found';
+    // After the first three the agent goes on to look for a paper; the note is finished by its answer.
+    const NOTES = {
+      reference_not_found: ['bad', 'Reference not found', 'cross', true],
+      retracted: ['bad', 'Retracted paper', 'cross', true],
+      identity_unconfirmed: ['warn', 'Paper not confirmed', 'query', true],
+      lookup_unavailable: ['warn', 'Couldn’t check now', 'query', false],
+    };
+    const [tone, label, icon, agent] = NOTES[e.kind] || ['warn', 'No abstract to check', 'query', false];
     pair.verdictKey = e.kind;
-    if (missing) setVerdict(pair, 'bad', 'Reference not found', 'cross');
-    else setVerdict(pair, 'warn', 'No abstract to check', 'query');
+    setVerdict(pair, tone, label, icon);
     pair.body.append(clamp(el('p', 'why', e.text), 2));
-    if (!missing) finish(pair); // a missing reference goes on to the agent
+    if (!agent) finish(pair);
   },
 
   support(e) {

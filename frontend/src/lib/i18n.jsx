@@ -32,13 +32,15 @@ const en = {
   'checker.proofLabel': 'Manuscript with marks',
   'checker.placeholder': 'Paste a passage that cites its sources, for example: “…and rely entirely on attention mechanisms [1].”\n\nThen a line that says References, and one reference per line:\n\nReferences\n[1] Vaswani, A., et al. (2017). Attention is all you need. NeurIPS.',
   'refs.title': 'References',
-  'refs.summary': ({ found, differ, missing }) => [
+  'refs.summary': ({ found, differ, missing, unchecked }) => [
     found && `${found} found`, differ && `${differ} with details that differ`, missing && `${missing} not found`,
+    unchecked && `${unchecked} not checked yet`,
   ].filter(Boolean).join(', '),
   'refs.lookingUp': 'Looking up',
   'refs.found': 'Found',
   'refs.differ': 'Details differ',
   'refs.notFound': 'Not found',
+  'refs.unavailable': 'Couldn’t check now',
   'refs.matchedIn': 'Matched in {source}',
   'legend.ok.sample': 'says what you cite it for',
   'legend.ok': 'Supported, with the abstract sentence that shows it.',
@@ -76,6 +78,9 @@ const en = {
   'verdict.cantTell': 'Can’t tell from the abstract',
   'verdict.refNotFound': 'Reference not found',
   'verdict.noAbstract': 'No abstract to check',
+  'verdict.unavailable': 'Couldn’t check now',
+  'verdict.unconfirmed': 'Paper not confirmed',
+  'verdict.retracted': 'Retracted paper',
   'verdict.failed': 'This check failed',
   'verdict.notChecked': 'Not checked',
   'note.refNotFound': 'This reference was not found in OpenAlex, Crossref or arXiv, so it may not exist.',
@@ -154,7 +159,7 @@ const en = {
   'settings.nameHint': 'Sent only with your feedback.',
   'settings.note': 'Explanations from the model and quotes from abstracts stay in their original language.',
   'footer.for': 'for the Silicon Valley Buildathon 2026',
-  'footer.sources': 'Records from OpenAlex, Crossref and arXiv, abstracts also from PubMed. Judgments by DeepSeek.',
+  'footer.sources': 'Records from OpenAlex, Crossref and arXiv, abstracts also from PubMed and OpenAIRE. Judgments by DeepSeek.',
 };
 
 const zh = {
@@ -178,13 +183,15 @@ const zh = {
   'checker.proofLabel': '带批注的正文',
   'checker.placeholder': '粘贴一段带引用的文字，例如：“……完全依赖注意力机制 [1]。”\n\n然后另起一行写 References（或“参考文献”），每行一条参考文献：\n\nReferences\n[1] Vaswani, A., et al. (2017). Attention is all you need. NeurIPS.',
   'refs.title': '参考文献',
-  'refs.summary': ({ found, differ, missing }) => [
+  'refs.summary': ({ found, differ, missing, unchecked }) => [
     found && `${found} 条已找到`, differ && `${differ} 条信息不符`, missing && `${missing} 条未找到`,
+    unchecked && `${unchecked} 条暂时无法核查`,
   ].filter(Boolean).join('，'),
   'refs.lookingUp': '查找中',
   'refs.found': '已找到',
   'refs.differ': '信息不符',
   'refs.notFound': '未找到',
+  'refs.unavailable': '暂时无法核查',
   'refs.matchedIn': '在 {source} 中找到',
   'legend.ok.sample': '与你引用它说明的内容一致',
   'legend.ok': '支持，并附上摘要中能证明这一点的句子。',
@@ -222,6 +229,9 @@ const zh = {
   'verdict.cantTell': '摘要无法判断',
   'verdict.refNotFound': '未找到该文献',
   'verdict.noAbstract': '没有可核对的摘要',
+  'verdict.unavailable': '暂时无法核查',
+  'verdict.unconfirmed': '无法确认是哪篇论文',
+  'verdict.retracted': '论文已撤稿',
   'verdict.failed': '这次检查失败了',
   'verdict.notChecked': '未检查',
   'note.refNotFound': '在 OpenAlex、Crossref 和 arXiv 中都没有找到这条文献，它可能并不存在。',
@@ -300,7 +310,7 @@ const zh = {
   'settings.nameHint': '只在发送反馈时一起发送。',
   'settings.note': '模型给出的解释和摘要中的引文保留原文语言。',
   'footer.for': '参加 Silicon Valley Buildathon 2026 的作品',
-  'footer.sources': '文献记录来自 OpenAlex、Crossref 和 arXiv，部分摘要来自 PubMed，判断由 DeepSeek 完成。',
+  'footer.sources': '文献记录来自 OpenAlex、Crossref 和 arXiv，部分摘要来自 PubMed 和 OpenAIRE，判断由 DeepSeek 完成。',
 };
 
 const es = {
@@ -324,14 +334,16 @@ const es = {
   'checker.proofLabel': 'Manuscrito con marcas',
   'checker.placeholder': 'Pega un texto que cite sus fuentes, por ejemplo: “…y se basan por completo en mecanismos de atención [1].”\n\nLuego una línea que diga References y una referencia por línea:\n\nReferences\n[1] Vaswani, A., et al. (2017). Attention is all you need. NeurIPS.',
   'refs.title': 'Referencias',
-  'refs.summary': ({ found, differ, missing }) => [
+  'refs.summary': ({ found, differ, missing, unchecked }) => [
     found && `${found} ${s(found, 'encontrada', 'encontradas')}`, differ && `${differ} con datos distintos`,
     missing && `${missing} no ${s(missing, 'encontrada', 'encontradas')}`,
+    unchecked && `${unchecked} sin comprobar por ahora`,
   ].filter(Boolean).join(', '),
   'refs.lookingUp': 'Buscando',
   'refs.found': 'Encontrada',
   'refs.differ': 'Datos distintos',
   'refs.notFound': 'No encontrada',
+  'refs.unavailable': 'No se pudo comprobar ahora',
   'refs.matchedIn': 'Encontrada en {source}',
   'legend.ok.sample': 'dice lo que le atribuyes',
   'legend.ok': 'Respaldada, con la frase del resumen que lo demuestra.',
@@ -371,6 +383,9 @@ const es = {
   'verdict.cantTell': 'El resumen no basta para saberlo',
   'verdict.refNotFound': 'Referencia no encontrada',
   'verdict.noAbstract': 'Sin resumen que revisar',
+  'verdict.unavailable': 'No se pudo comprobar ahora',
+  'verdict.unconfirmed': 'Artículo sin confirmar',
+  'verdict.retracted': 'Artículo retractado',
   'verdict.failed': 'Esta revisión falló',
   'verdict.notChecked': 'Sin revisar',
   'note.refNotFound': 'Esta referencia no aparece en OpenAlex, Crossref ni arXiv, así que es posible que no exista.',
@@ -449,7 +464,7 @@ const es = {
   'settings.nameHint': 'Solo se envía con tus comentarios.',
   'settings.note': 'Las explicaciones del modelo y las citas de los resúmenes se mantienen en su idioma original.',
   'footer.for': 'para el Silicon Valley Buildathon 2026',
-  'footer.sources': 'Registros de OpenAlex, Crossref y arXiv, y resúmenes también de PubMed. Valoraciones de DeepSeek.',
+  'footer.sources': 'Registros de OpenAlex, Crossref y arXiv, y resúmenes también de PubMed y OpenAIRE. Valoraciones de DeepSeek.',
 };
 
 const DICTS = { en, zh, es };

@@ -1,4 +1,4 @@
-import { LIST_NUMBER, REFERENCE, SOURCES, safeUrl } from '../../lib/check.js';
+import { LIST_NUMBER, SOURCES, referenceVerdict, safeUrl } from '../../lib/check.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { Pulse, VerdictIcon } from '../ui.jsx';
 
@@ -10,8 +10,9 @@ export default function References({ references, refs }) {
   const done = events.filter(Boolean);
   const counts = {
     found: done.filter((e) => e.verdict === 'verified').length,
-    differ: done.filter((e) => e.verdict === 'suspicious').length,
+    differ: done.filter((e) => e.verdict === 'suspicious' && !e.unavailable).length,
     missing: done.filter((e) => e.verdict === 'not_found').length,
+    unchecked: done.filter((e) => e.unavailable).length,
   };
   return (
     <section className="refs-col" aria-labelledby="refs-title">
@@ -39,7 +40,7 @@ export function RefRow({ number, text, event: e }) {
       </li>
     );
   }
-  const v = REFERENCE[e.verdict] || REFERENCE.suspicious;
+  const v = referenceVerdict(e);
   let detail = e.reason;
   if (e.verdict === 'verified' && e.paper) {
     const href = safeUrl(e.paper.url);

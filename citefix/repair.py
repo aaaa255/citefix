@@ -239,10 +239,13 @@ def check_submission(args: dict, library: Library, claim: str,
     revised = str(args.get("revised_claim") or "").strip()
     if not revised:
         return None, "revise_claim needs a revised_claim."
-    # The same independent call checks scope and the abstract. Both checks must pass.
+    # The same independent call checks scope and the abstract. Both checks must pass; like any other objection, a
+    # rewrite that changes the subject goes back to the agent, which may still find a paper for the original claim.
     verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim)
     if verdict.scope_preserved is not True:
-        return RepairResult(NONE_FOUND, None, "", "No verified rewrite kept the scope of the original claim."), ""
+        return None, ("An independent check found that the rewrite is not about the same research object, task and "
+                      f"outcome as the original sentence: {verdict.explanation} Keep the original sentence's subject, "
+                      "or look for a paper that supports the original claim.")
     if verdict.verdict != SUPPORTED:
         return None, (f"An independent check found that the abstract of {pid} does not fully support the corrected "
                       f"claim: {verdict.explanation} Say no more than that abstract supports.")

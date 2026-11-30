@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field
 
 from . import llm
 from .citation_coverage import unchecked_numbers
-from .existence import NOT_FOUND, ExistenceResult, check_reference
+from .existence import NOT_FOUND, SAME_PAPER, ExistenceResult, check_reference
 from .repair import RepairResult, find_support
 from .sources import Candidate
 from .support import SUPPORTED, SupportResult, judge_support
@@ -188,17 +188,28 @@ def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repa
             problem = "The cited reference was not found in any scholarly index; it may not exist."
             emit("note", {**key, "kind": "reference_not_found",
                           "text": "This reference was not found in OpenAlex, Crossref or arXiv, so it may not exist."})
-        elif ref.lookup_unavailable or not ref.can_judge or not ref.abstract:
-            if ref.lookup_unavailable:
-                result.skip_reason = "lookup_unavailable"
-                result.note = ref.reason
-            elif not ref.can_judge:
-                result.skip_reason = "identity_unconfirmed"
-                result.note = "The cited work could not be confirmed, so no candidate abstract was used."
-            else:
-                result.skip_reason = "no_abstract"
-                result.note = "No abstract is available for the cited paper, so support could not be checked."
-            emit("note", {**key, "kind": "no_abstract", "text": result.note})
+        elif ref.lookup_unavailable:
+            result.skip_reason, result.note = "lookup_unavailable", ref.reason
+            emit("note", {**key, "kind": result.skip_reason, "text": result.note})
+        elif (not ref.can_judge and ref.match is not None and ref.match.score >= SAME_PAPER
+              and ref.match.cand.retracted):
+            # The right paper, but retracted: whatever its abstract says, it is not one to cite.
+            result.skip_reason = "retracted"
+            result.note = "The cited paper is marked as retracted, so it was not checked against the sentence."
+            problem = "The cited paper is marked as retracted."
+            emit("note", {**key, "kind": result.skip_reason, "text": result.note})
+        elif not ref.can_judge:
+            # No abstract can be trusted to be the cited paper's, but the agent can still look for one that supports
+            # the sentence, as for a reference that was not found.
+            result.skip_reason = "identity_unconfirmed"
+            result.note = ("This reference could not be matched to one paper with confidence, so no abstract was used "
+                           "to check the sentence.")
+            problem = f"The cited reference could not be matched to one paper with confidence: {ref.reason}"
+            emit("note", {**key, "kind": result.skip_reason, "text": result.note})
+        elif not ref.abstract:
+            result.skip_reason = "no_abstract"
+            result.note = "No abstract is available for the cited paper, so support could not be checked."
+            emit("note", {**key, "kind": result.skip_reason, "text": result.note})
         else:
             paper = ref.match.cand
             result.support = judge_support(cite["claim"], paper.title, ref.abstract, paper.year)
@@ -229,7 +240,9 @@ def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repa
 
 
 def _reference_event(number: int, ref: ExistenceResult) -> dict:
-    return {"number": number, "verdict": ref.verdict, "reason": ref.reason,
+    # "unavailable": the indexes could not be asked, so the page says the reference could not be checked rather
+    # than that its details differ (its verdict stays "suspicious" for pages that do not know this field).
+    return {"number": number, "verdict": ref.verdict, "reason": ref.reason, "unavailable": ref.lookup_unavailable,
             "paper": paper_info(ref.match.cand if ref.match else None), "has_abstract": bool(ref.abstract)}
 
 

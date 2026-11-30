@@ -161,8 +161,9 @@ def main() -> int:
 
     refs = [r for r in rows if r["kind"] == "reference"]
     cites = [r for r in rows if r["kind"] == "citation"]
-    judged = [r for r in cites if r["group"] != "no_paper" and r["verdict"] not in
-              ("missed", "no_abstract", "reference_not_found", "lookup_unavailable", "identity_unconfirmed", "error")]
+    not_judged = ("missed", "no_abstract", "reference_not_found", "lookup_unavailable", "identity_unconfirmed",
+                  "retracted", "error")
+    judged = [r for r in cites if r["group"] != "no_paper" and r["verdict"] not in not_judged]
     print()
     print("passages that could not be checked:  ", sum(r["kind"] == "passage" for r in rows), "of", len(passages))
     for label, text in (("real", "real references verified:           "),
@@ -179,7 +180,7 @@ def main() -> int:
           f"(extra: {sum(r['kind'] == 'extra_citation' for r in rows)})")
     on_papers = [r for r in cites if r["group"] != "no_paper"]
     print("citations of real papers:            ", len(on_papers))
-    for reason in ("no_abstract", "reference_not_found", "lookup_unavailable", "identity_unconfirmed", "missed", "error"):
+    for reason in not_judged:
         count = sum(r["verdict"] == reason for r in on_papers)
         if count:
             print(f"  not judged ({reason}):".ljust(38), count)
