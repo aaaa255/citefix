@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from citefix.existence import VERIFIED, ExistenceResult, score
+from citefix.existence import NOT_FOUND, VERIFIED, ExistenceResult, score
 from citefix.review import find_citations, review_passage, split_passage
 from citefix.sources import Candidate
 from citefix.support import UNCLEAR, SupportResult
@@ -43,6 +43,61 @@ class CitationGroundingTest(unittest.TestCase):
         found = self.find(body, result("The treatment doubled survival [1].", "Survival doubled.", [1]),
                           result("The authors reported age separately.", "The authors reported age.", [1]))
         self.assertEqual(found, [])
+
+    def test_a_sentence_copied_with_small_changes_is_found_in_its_original_wording(self):
+        # What a model changes when it copies a sentence out of pasted PDF text: a word broken across lines joined,
+        # curly quotes straightened, a space added before the number or after a Chinese comma, a slip fixed.
+        cases = [
+            ("Deep learning trans-\nformed computer vision [3]. More text.",
+             "Deep learning transformed computer vision [3].", "Deep learning trans-\nformed computer vision [3].", [3]),
+            ("So-called “foundation models” dominate the field [2]. More.",
+             "So-called \"foundation models\" dominate the field [2].",
+             "So-called “foundation models” dominate the field [2].", [2]),
+            ("近年来，深度学习在图像识别中取得了突破[1]。此外，作者进行了实验。",
+             "近年来, 深度学习在图像识别中取得了突破 [1]。", "近年来，深度学习在图像识别中取得了突破[1]。", [1]),
+            ("The trial enroled 120 adults with type 2 diabetes [2]. More.",
+             "The trial enrolled 120 adults with type 2 diabetes [2].",
+             "The trial enroled 120 adults with type 2 diabetes [2].", [2]),
+        ]
+        for body, proposed, original, refs in cases:
+            with self.subTest(proposed=proposed):
+                found = self.find(body, result(proposed, "A claim.", refs))
+                self.assertEqual([(row["sentence"], row["refs"]) for row in found], [(original, refs)])
+
+    def test_a_number_printed_after_the_full_stop_belongs_to_its_sentence(self):
+        body = "Deep learning transformed computer vision.[3] Later work extended it."
+        found = self.find(body, result("Deep learning transformed computer vision.", "Deep learning transformed "
+                                       "computer vision.", [3]))
+        self.assertEqual([(row["sentence"], row["refs"]) for row in found],
+                         [("Deep learning transformed computer vision.[3]", [3])])
+        # A sentence with its own number does not take the next sentence's: "[3] showed..." starts a new one.
+        body = "Deep learning transformed vision [2].[3] showed that it also works for speech."
+        found = self.find(body, result("Deep learning transformed vision [2].", "Deep learning transformed vision.",
+                                       [2]))
+        self.assertEqual(found[0]["sentence"], "Deep learning transformed vision [2].")
+
+    def test_author_year_sentences_found_despite_copying_changes_and_others_reported(self):
+        body = ("Smith (2019) showed that sleep im-\nproves memory. Lee’s (2020) data show that naps help. "
+                "Nothing else.")
+        refs = ["Smith, J. (2019). Sleep and memory.", "Lee, K. (2020). Naps."]
+        unplaced = []
+        with patch("citefix.review.llm.ask_json", return_value={"citations": [
+                result("Smith (2019) showed that sleep improves memory.", "Sleep improves memory.", [1]),
+                result("Lee's (2020) data show that naps help.", "Naps help.", [2]),
+                result("Brown (2018) found that coffee helps.", "Coffee helps.", [1])]}):
+            found = find_citations(body, refs, unplaced)
+        self.assertEqual([row["refs"] for row in found], [[1], [2]])
+        self.assertEqual(found[0]["sentence"], "Smith (2019) showed that sleep im-\nproves memory.")
+        self.assertEqual(unplaced, ["Brown (2018) found that coffee helps."])
+        text = body + "\nReferences\n" + "\n".join(refs)
+        events = []
+        not_found = lambda ref, model: ExistenceResult(ref, parse_reference(ref), NOT_FOUND, "No record.", None)
+        with patch("citefix.review.llm.ask_json", return_value={"citations": [
+                result("Brown (2018) found that coffee helps.", "Coffee helps.", [1])]}), \
+                patch("citefix.review.check_reference", side_effect=not_found):
+            review_passage(text, repair=False, emit=lambda kind, data: events.append((kind, data)))
+        self.assertIn(("notice", {"text": "The model found 1 more citation(s) in sentences that are not worded as "
+                                          "in the passage, so they were not checked."}), events)
 
     def test_match_uses_original_wrapped_whitespace_and_source_order(self):
         first, second = "The first study\nused adult volunteers [1].", "The second study included minors [2]."
