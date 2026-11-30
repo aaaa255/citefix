@@ -129,7 +129,7 @@ REWRITE = "The Transformer is based solely on attention."
 
 def judged(verdict):
     """Stands in for the judge model, so these tests make no model calls."""
-    return mock.patch("citefix.repair.judge_support", return_value=SupportResult(verdict, QUOTE, True, "why"))
+    return mock.patch("citefix.repair.judge_support", return_value=SupportResult(verdict, QUOTE, True, "why", scope_preserved=True))
 
 
 class RewriteTest(unittest.TestCase):

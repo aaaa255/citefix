@@ -31,6 +31,7 @@ _INITIALS = rf"(?:(?:{_UP}|{_RU_INITIAL})\.\s?-?\s?)+"
 _BARE_INITIALS = rf"(?:{_UP}(?:h(?![a-z]))?){{1,3}}(?:-{_UP}{{1,2}})?"
 # "et al." in other languages: Spanish "y col.", French "et coll.", Italian "e coll.", German "u. a.".
 _ET_AL = r"(?:et\s+al|y\s+cols?|et\s+coll|e\s+coll|u\.\s?a)"
+_ET_AL_EXTRA_STOPS = re.compile(rf"(\b{_ET_AL})\.{{2,}}(?=\s)")
 # Up to the end of its sentence, or of the reference. "No." does not end one: "No. 235-Active Management ...".
 _TITLE = r"(.+?(?:(?<!\bNo)(?<!\bno)[.?!](?=[\s,]|$)|$))"
 _QUOTED_TITLE = re.compile(r"[\"“”](\S.+?)[,.]?[\"“”]")  # not from a stray closing quote: `Topic." Journal ...`
@@ -236,10 +237,16 @@ def _find_title(text: str) -> str | None:
     if text.startswith("@"):  # a BibTeX entry
         return bibtex_field(text, "title")
     for pattern in (_QUOTED_TITLE, _GUILLEMET_TITLE, _SINGLE_QUOTED_TITLE):
-        quoted = next((q for q in pattern.finditer(text)
-                       if len(q.group(1).split()) >= 2 and _opens_a_part(text, q.start())), None)
+        quotes = (q for q in pattern.finditer(text)
+                  if len(q.group(1).split()) >= 2 and _opens_a_part(text, q.start()))
+        quoted = next(quotes, None)
         if quoted:
+            following = next(quotes, None)
+            # Some references quote the venue, then give its volume and the quoted article title.
+            if following and re.fullmatch(r"\s*\d+[A-Za-z]?\s*,\s*", text[quoted.end():following.start()]):
+                quoted = following
             return quoted.group(1).strip()
+    text = _ET_AL_EXTRA_STOPS.sub(r"\1.", text)
     gost = _GOST_TITLE.match(text)
     title = _plausible_title(gost.group(1)) if gost else None
     if title:

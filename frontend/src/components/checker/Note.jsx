@@ -45,7 +45,7 @@ function SourceLine({ event: e }) {
   return (
     <p className="note-source" title={paper ? `${paper.short} ${paper.title}` : undefined}>
       {paper && <>{paper.short.replace(/^\(|\)$/g, '')} · <cite>{paper.title}</cite></>}
-      {e?.verdict === 'suspicious' && <span className="warn-text"> · {e.reason}</span>}
+      {e?.verdict === 'suspicious' && !e.unavailable && <span className="warn-text"> · {e.reason}</span>}
     </p>
   );
 }

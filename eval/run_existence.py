@@ -52,7 +52,7 @@ def main() -> int:
             "id": item["id"],
             "label": item["label"],
             "style": item.get("style"),
-            "verdict": result.verdict,
+            "verdict": result.evaluation_verdict,
             "reason": result.reason,
             "match_title": match.cand.title if match else None,
             "match_source": match.cand.source if match else None,
@@ -70,10 +70,10 @@ def main() -> int:
     wrong = [r for r in rows if r["label"] == "real_error"]
     fake = [r for r in rows if r["label"] == "fabricated"]
     print()
-    print("fabricated caught (not verified):  ", rate(sum(r["verdict"] != VERIFIED for r in fake), len(fake)))
+    print("fabricated caught:                 ", rate(sum(r["verdict"] in (NOT_FOUND, SUSPICIOUS) for r in fake), len(fake)))
     print("real verified:                     ", rate(sum(r["verdict"] == VERIFIED for r in real), len(real)))
     print("real wrongly called NOT FOUND:     ", rate(sum(r["verdict"] == NOT_FOUND for r in real), len(real)))
-    print("real_error flagged (not verified): ", rate(sum(r["verdict"] != VERIFIED for r in wrong), len(wrong)))
+    print("real_error flagged:                ", rate(sum(r["verdict"] == SUSPICIOUS for r in wrong), len(wrong)))
     print(f"time: {sum(r['seconds'] for r in rows) / len(rows):.1f} s per reference, {wall:.0f} s in total")
     failures = Counter(f.split(":")[0] for r in rows for f in r["failed_lookups"])
     if failures:

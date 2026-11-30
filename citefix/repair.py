@@ -2,12 +2,13 @@
 
 The model decides what to search for and which paper to suggest, but it can only suggest a paper
 that its own searches returned, its quote must appear in that paper's abstract, and a separate
-judge call has to agree that the abstract supports the claim. Otherwise the suggestion goes back
-to the agent with the reason.
+judge call has to agree that the abstract supports the claim and that the paper studies what the
+sentence is about. Otherwise the suggestion goes back to the agent with the reason.
 
 A rewritten claim goes through the same checks: it must name the paper whose abstract supports it,
 either the paper already cited (then the sentence keeps its citation) or one from the searches
-(then that paper replaces the citation), and the judge must find the rewrite fully supported.
+(then that paper replaces the citation), the judge must find the rewrite fully supported, and the
+rewrite must keep to the sentence's subject.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ Rules:
 - You may only suggest a paper that search_papers returned, by its id (P1, P2, ...), or the paper already cited, whose id is C when an index has it.
 - Prefer the paper that introduced the method or first reported the finding over later papers that use it.
 - Back the suggestion with one sentence copied word for word from that paper's abstract.
+- Keep to the sentence's subject: what it studies, in its application or setting. A paper that shares only a method with the sentence is not a source for it. A corrected claim may correct or narrow what the sentence says, who did the work included, but stays on that subject.
 - If what you find contradicts the claim, or nothing supports it, do not force a citation: submit "revise_claim" with a corrected claim that says no more than one paper's abstract supports, and that paper's id, or "no_support_found". With C the sentence keeps its current citation; with a paper from your searches, that paper replaces it.
 - Finish by calling submit."""
 
@@ -205,7 +207,8 @@ def _years(args: dict) -> sources.Years | None:
     return None
 
 
-def check_submission(args: dict, library: Library, claim: str) -> tuple[RepairResult | None, str]:
+def check_submission(args: dict, library: Library, claim: str,
+                     original_sentence: str | None = None) -> tuple[RepairResult | None, str]:
     """Accept the agent's answer only if it holds up; otherwise say what is wrong with it."""
     decision = args.get("decision")
     explanation = str(args.get("explanation") or "")
@@ -226,15 +229,27 @@ def check_submission(args: dict, library: Library, claim: str) -> tuple[RepairRe
     if not quote_in(quote, paper.abstract):
         return None, f"That quote is not in the abstract of {pid}. Copy a sentence exactly."
     if decision == REPLACE:
-        verdict = judge_support(claim, paper.title, paper.abstract, paper.year)
+        # The check reads the whole sentence, whose setting a claim split from it may leave out.
+        verdict = judge_support(claim, paper.title, paper.abstract, paper.year,
+                                suggested_for=original_sentence or claim)
         if verdict.verdict not in (SUPPORTED, PARTIAL):
             return None, f"An independent check found that {pid} does not support the claim: {verdict.explanation}"
+        if verdict.scope_preserved is not True:
+            return None, (f"An independent check found that citing {pid} changes the subject of the sentence: "
+                          f"{verdict.explanation} A paper that shares only a method with the sentence is not a "
+                          "source for it. Look for one on the sentence's own subject.")
         return RepairResult(REPLACE, paper, quote, explanation, check=verdict.verdict), ""
     revised = str(args.get("revised_claim") or "").strip()
     if not revised:
         return None, "revise_claim needs a revised_claim."
-    # The rewrite will carry this paper's citation, so this paper has to support all of it.
-    verdict = judge_support(revised, paper.title, paper.abstract, paper.year)
+    # The same independent call checks scope and the abstract. Both checks must pass; like any other objection, a
+    # rewrite that changes the subject goes back to the agent, which may still find a paper for the original claim.
+    verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim)
+    if verdict.scope_preserved is not True:
+        return None, ("An independent check found that the rewrite changes the subject of the original sentence: "
+                      f"{verdict.explanation} Keep to what the sentence studies, in its application or setting; "
+                      "correcting or narrowing what it says is fine. Or look for a paper that supports the original "
+                      "claim.")
     if verdict.verdict != SUPPORTED:
         return None, (f"An independent check found that the abstract of {pid} does not fully support the corrected "
                       f"claim: {verdict.explanation} Say no more than that abstract supports.")
@@ -253,7 +268,7 @@ def _brief(claim: str, cited: str, cited_paper: Candidate | None, problem: str) 
 
 def find_support(claim: str, cited: str, problem: str,
                  on_step: Callable[[Step], None] | None = None,
-                 cited_paper: Candidate | None = None) -> RepairResult:
+                 cited_paper: Candidate | None = None, original_sentence: str | None = None) -> RepairResult:
     """Run the agent. on_step, when given, is called with each step as it happens. cited_paper is the
     index record of the cited reference, with its abstract, when the reference was found."""
     library = Library(cited_paper)
@@ -296,7 +311,7 @@ def find_support(claim: str, cited: str, problem: str,
                     record(Step("search", query, len(results), errors))
                     reply = {"results": results, **({"errors": errors} if errors else {})}
             elif name == "submit":
-                outcome, objection = check_submission(args, library, claim)
+                outcome, objection = check_submission(args, library, claim, original_sentence)
                 if outcome is not None:
                     shown = outcome.revised_claim or (outcome.paper.title if outcome.paper else outcome.explanation)
                     record(Step("submit", f"{outcome.decision}: {shown}"))

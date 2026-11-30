@@ -33,12 +33,55 @@ Answer in json, for example:
 {"verdict": "supported", "quote": "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms.", "explanation": "The abstract says the model uses only attention, which is what the claim says."}"""
 
 
+REWRITE_SYSTEM = """You check a corrected claim that is to replace a sentence in a manuscript.
+You are given the original sentence, the corrected claim, and the title and abstract of the paper the corrected claim
+would cite. Judge only from the abstract. Do not use anything you remember about the paper.
+
+Verdicts for the corrected claim:
+- supported: the abstract states the claim or directly implies it.
+- partially_supported: the abstract supports part of the claim, but another part is missing from it or goes beyond it.
+- not_supported: the abstract contradicts the claim, or is about something else.
+- insufficient_evidence: the abstract is on the right topic but says too little to decide; the full paper might settle it.
+
+scope_preserved: true when the corrected claim is about what the original sentence studies, in the same application or
+setting or in a broader one that includes it (images in general for a sentence on medical images). It may correct,
+narrow or weaken what the sentence says, its results, its conclusions and who did the work included. It is false when
+the corrected claim moves to another application or setting (machine translation for a sentence on protein structure
+prediction). A method the two share does not by itself keep the subject.
+
+Copy, word for word, the one abstract sentence that best supports the corrected claim. Leave "quote" empty if there is none.
+Answer in json, for example:
+{"verdict": "supported", "scope_preserved": true, "quote": "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms.", "explanation": "Like the original sentence, the corrected claim is about the Transformer's architecture, and the abstract states it."}"""
+
+
+REPLACE_SYSTEM = """You check a paper suggested as the source of a claim in a manuscript, in place of the paper the claim
+cites now. You are given the sentence the claim comes from, the claim, and the title and abstract of the suggested
+paper. Judge only from the abstract. Do not use anything you remember about the paper.
+
+Verdicts for the claim:
+- supported: the abstract states the claim or directly implies it.
+- partially_supported: the abstract supports part of the claim, but another part is missing from it or goes beyond it.
+- not_supported: the abstract contradicts the claim, or is about something else.
+- insufficient_evidence: the abstract is on the right topic but says too little to decide; the full paper might settle it.
+
+same_subject: true when the paper studies what the sentence is about, in the same application or setting or in a
+broader one that includes it (images in general for a sentence on medical images). The authors the sentence names do
+not count, since it may name the wrong ones. It is false when the paper studies something else and shares only a
+method or a term with the sentence, for example a paper that uses transformers for machine translation, for a
+sentence on transformers in protein structure prediction.
+
+Copy, word for word, the one abstract sentence that best supports the claim. Leave "quote" empty if there is none.
+Answer in json, for example:
+{"verdict": "supported", "same_subject": true, "quote": "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms.", "explanation": "Like the sentence, the paper is about the Transformer's architecture, and its abstract states the claim."}"""
+
+
 @dataclass
 class SupportResult:
     verdict: str
     quote: str
     quote_found: bool  # the quote really appears in the abstract
     explanation: str
+    scope_preserved: bool | None = None
 
 
 # Hyphens, dashes and minus signs, which abstracts often print as U+2010 or an en dash where a model types "-".
@@ -60,16 +103,33 @@ def quote_in(quote: str, text: str) -> bool:
 
 
 def judge_support(claim: str, title: str, abstract: str, year: int | None = None,
-                  model: str | None = None) -> SupportResult:
-    """model overrides CITEFIX_JUDGE_MODEL, for comparing judges."""
+                  model: str | None = None, *, original_claim: str | None = None,
+                  suggested_for: str | None = None) -> SupportResult:
+    """model overrides CITEFIX_JUDGE_MODEL, for comparing judges. original_claim is the sentence that a corrected
+    claim is to replace; suggested_for, the sentence in which a suggested paper is to replace the citation. Either
+    one also asks whether the corrected claim, or the suggested paper, keeps to that sentence's subject, and the
+    answer is scope_preserved."""
     paper = f"{title} ({year})" if year else title
-    answer = llm.ask_json(SYSTEM, f"Claim: {claim}\n\nCited paper: {paper}\nAbstract: {abstract}",
-                          model=model or llm.JUDGE_MODEL)
-    verdict = answer.get("verdict") if answer.get("verdict") in VERDICTS else UNCLEAR
+    if suggested_for:
+        system, subject = REPLACE_SYSTEM, "same_subject"
+        passage = f"Sentence: {suggested_for}\nClaim: {claim}\n\nSuggested paper: {paper}\nAbstract: {abstract}"
+    elif original_claim:
+        system, subject = REWRITE_SYSTEM, "scope_preserved"
+        passage = (f"Original sentence: {original_claim}\nCorrected claim: {claim}\n\n"
+                   f"Cited paper: {paper}\nAbstract: {abstract}")
+    else:
+        system, subject = SYSTEM, None
+        passage = f"Claim: {claim}\n\nCited paper: {paper}\nAbstract: {abstract}"
+    answer = llm.ask_json(system, passage, model=model or llm.JUDGE_MODEL)
+    stated_verdict = answer.get("verdict")
+    verdict = stated_verdict if isinstance(stated_verdict, str) and stated_verdict in VERDICTS else UNCLEAR
     quote = str(answer.get("quote") or "").strip()
     explanation = str(answer.get("explanation") or "").strip()
     found = quote_in(quote, abstract)
-    if verdict in (SUPPORTED, PARTIAL) and not found:
+    # A verdict that the abstract supports the claim needs its quote there. "Not supported" may come without one,
+    # since an abstract about something else has no sentence to quote, but a quote it does give must be there.
+    if not found and (verdict in (SUPPORTED, PARTIAL) or (verdict == UNSUPPORTED and quote)):
         verdict = UNCLEAR
-        explanation = "The model's supporting quote is not in the abstract, so its verdict was not accepted. " + explanation
-    return SupportResult(verdict, quote, found, explanation)
+        explanation = "The model's quote is not in the abstract, so its verdict was not accepted. " + explanation
+    scope_preserved = (answer.get(subject) is True) if subject else None
+    return SupportResult(verdict, quote if found else "", found, explanation, scope_preserved)

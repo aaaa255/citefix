@@ -36,7 +36,8 @@ def read_references(path: str) -> list[str]:
 
 def print_check(results, trace: bool) -> None:
     for number, result in enumerate(results, 1):
-        print(f"[{number}] {LABELS[result.verdict]:<10} {result.reason}")
+        label = "UNAVAILABLE" if result.lookup_unavailable else LABELS[result.verdict]
+        print(f"[{number}] {label:<11} {result.reason}")
         print(f"     {result.reference}")
         if result.match:
             found = result.match.cand
@@ -53,7 +54,10 @@ def print_check(results, trace: bool) -> None:
 def print_review(review) -> None:
     print("References")
     for number, ref in enumerate(review.references, 1):
-        print(f"  [{number}] {LABELS[ref.verdict]:<10} {ref.reason}")
+        label = "UNAVAILABLE" if ref.lookup_unavailable else LABELS[ref.verdict]
+        print(f"  [{number}] {label:<11} {ref.reason}")
+    for notice in review.notices:
+        print(f"  {notice}")
     print("\nCitations")
     for i, claim in enumerate(review.claims, 1):
         print(f"\n  {i}. {claim.claim}  -> [{claim.ref_number}]")
@@ -66,6 +70,8 @@ def print_review(review) -> None:
             print(f"     {claim.note}")
         elif claim.existence == NOT_FOUND:
             print("     support: not checked, the reference itself was not found")
+        elif claim.note:
+            print(f"     support: {claim.note}")
         fix = claim.repair
         if fix:
             for step in fix.steps:

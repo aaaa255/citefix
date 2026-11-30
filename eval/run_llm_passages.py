@@ -55,7 +55,7 @@ def support_verdict(claim) -> str:
         return claim.support.verdict
     if claim.existence == NOT_FOUND:
         return "reference_not_found"
-    return "no_abstract" if claim.note else "error"
+    return claim.skip_reason or "error"
 
 
 def group(accept: list[str]) -> str:
@@ -84,7 +84,7 @@ def references_only(passages: list[dict]) -> int:
         results = check_many(references)
         for ref in passage["references"]:
             result = results[ref["n"] - 1] if ref["n"] <= len(results) else None
-            verdict = result.verdict if result else "not_checked"
+            verdict = result.evaluation_verdict if result else "not_checked"
             ok = verdict in EXPECTED[ref["label"]]
             right, total = right + ok, total + 1
             print(f"{'ok  ' if ok else 'MISS'} {passage['id']} [{ref['n']}] {ref['label']:<10} -> {verdict:<11} "
@@ -119,7 +119,7 @@ def main() -> int:
             rows.append({"kind": "passage", "id": pid, "error": error})
         for ref in passage["references"]:
             result = review.references[ref["n"] - 1] if review else None
-            verdict = result.verdict if result else "not_checked"
+            verdict = result.evaluation_verdict if result else "not_checked"
             right = verdict in EXPECTED[ref["label"]]
             reason = result.reason if result else error
             print(f"{'ok  ' if right else 'MISS'} {pid} [{ref['n']}] {ref['label']:<10} -> {verdict:<11} {reason}")
@@ -151,7 +151,8 @@ def main() -> int:
                                  "keeps_citation": fix.keeps_citation,
                                  "paper": {"title": fix.paper.title, "year": fix.paper.year, "doi": fix.paper.doi,
                                            "authors": fix.paper.authors[:3]} if fix.paper else None,
-                                 "searches": [s.detail for s in fix.steps if s.action == "search"]}
+                                 "searches": [s.detail for s in fix.steps if s.action == "search"],
+                                 "rejected": [s.detail for s in fix.steps if s.action == "rejected"]}
             rows.append(row)
             mark = "ok  " if row["right"] else "MISS"
             print(f"{mark} {pid} cites [{cite['ref']}] {row['group']:<10} -> {verdict:<21} {row['explanation'][:150]}")
@@ -168,8 +169,9 @@ def main() -> int:
 
     refs = [r for r in rows if r["kind"] == "reference"]
     cites = [r for r in rows if r["kind"] == "citation"]
-    judged = [r for r in cites if r["group"] != "no_paper" and r["verdict"] not in
-              ("missed", "no_abstract", "reference_not_found", "error")]
+    not_judged = ("missed", "no_abstract", "reference_not_found", "lookup_unavailable", "identity_unconfirmed",
+                  "retracted", "error")
+    judged = [r for r in cites if r["group"] != "no_paper" and r["verdict"] not in not_judged]
     print()
     print("passages that could not be checked:  ", sum(r["kind"] == "passage" for r in rows), "of", len(passages))
     for label, text in (("real", "real references verified:           "),
@@ -186,7 +188,7 @@ def main() -> int:
           f"(extra: {sum(r['kind'] == 'extra_citation' for r in rows)})")
     on_papers = [r for r in cites if r["group"] != "no_paper"]
     print("citations of real papers:            ", len(on_papers))
-    for reason in ("no_abstract", "reference_not_found", "missed", "error"):
+    for reason in not_judged:
         count = sum(r["verdict"] == reason for r in on_papers)
         if count:
             print(f"  not judged ({reason}):".ljust(38), count)
@@ -205,6 +207,9 @@ def main() -> int:
                         for name in (REPLACE, REVISE, "no_support_found")))
         rewrites = [f for f in fixes if f["decision"] == REVISE]
         print("  rewrites keeping the citation:     ", sum(f["keeps_citation"] for f in rewrites), "of", len(rewrites))
+        moved = sum("changes the subject" in r.split(":", 1)[0] for f in fixes for r in f["rejected"])
+        print("  answers the check sent back:       ", sum(len(f["rejected"]) for f in fixes),
+              f"(changed the subject: {moved})")
     print(llm.usage_summary(before))
     print(f"time: {time.monotonic() - started:.0f} s")
 

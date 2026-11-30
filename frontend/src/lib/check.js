@@ -15,11 +15,26 @@ export const REFERENCE = {
   verified: { tone: 'ok', label: 'refs.found', icon: 'check' },
   suspicious: { tone: 'warn', label: 'refs.differ', icon: 'query' },
   not_found: { tone: 'bad', label: 'refs.notFound', icon: 'cross' },
+  // The indexes could not be asked (the server sends "unavailable" with a "suspicious" verdict): no mark against it.
+  unavailable: { tone: 'unknown', label: 'refs.unavailable', icon: 'query' },
+};
+/* What a reference event says about the reference. */
+export function referenceVerdict(e) {
+  return e.unavailable ? REFERENCE.unavailable : REFERENCE[e.verdict] || REFERENCE.suspicious;
+}
+// Why a citation was not judged against an abstract. After the first three the agent looks for a paper that does
+// support the sentence, so the note is finished by the agent's answer (or by "done" when there is no agent).
+const NOTE = {
+  reference_not_found: { tone: 'bad', label: 'verdict.refNotFound', icon: 'cross', agent: true },
+  retracted: { tone: 'bad', label: 'verdict.retracted', icon: 'cross', agent: true },
+  identity_unconfirmed: { tone: 'unknown', label: 'verdict.unconfirmed', icon: 'query', agent: true },
+  lookup_unavailable: { tone: 'unknown', label: 'verdict.unavailable', icon: 'query' },
+  no_abstract: { tone: 'unknown', label: 'verdict.noAbstract', icon: 'query' },
 };
 export const SOURCES = { openalex: 'OpenAlex', crossref: 'Crossref', arxiv: 'arXiv', semantic_scholar: 'Semantic Scholar' };
 export const TONE_RANK = { ok: 0, pending: 1, unknown: 2, warn: 3, bad: 4 };
 // "Cite instead" needs a citation that clearly fails; a paper found for any other one is only a possible source.
-const CLEAR_FAILURE = new Set(['reference_not_found', 'not_supported']);
+const CLEAR_FAILURE = new Set(['reference_not_found', 'retracted', 'not_supported']);
 const MARKER = /\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g;
 export const LIST_NUMBER = /^\s*(?:\[\d+\]|\(\d+\)|\d+[.)])\s+/;
 export const TESTER_KEY = 'citefix.tester';
@@ -281,11 +296,11 @@ function reduceEvent(state, e) {
       const pair = take(keyOf(e));
       if (!pair) break;
       const missing = e.kind === 'reference_not_found';
+      const v = NOTE[e.kind] || NOTE.no_abstract;
       pair.verdictKey = e.kind;
-      if (missing) setVerdict(pair, 'bad', 'verdict.refNotFound', 'cross');
-      else setVerdict(pair, 'unknown', 'verdict.noAbstract', 'query');
+      setVerdict(pair, v.tone, v.label, v.icon);
       pair.parts.push(missing ? { kind: 'why', key: 'note.refNotFound', lines: 2 } : { kind: 'why', text: e.text, lines: 2 });
-      if (!missing) finish(pair); // a missing reference goes on to the agent
+      if (!v.agent) finish(pair); // otherwise the agent goes on to look for a paper
       break;
     }
 
