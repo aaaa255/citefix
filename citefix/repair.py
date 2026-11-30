@@ -40,7 +40,7 @@ Rules:
 - You may only suggest a paper that search_papers returned, by its id (P1, P2, ...), or the paper already cited, whose id is C when an index has it.
 - Prefer the paper that introduced the method or first reported the finding over later papers that use it.
 - Back the suggestion with one sentence copied word for word from that paper's abstract.
-- Keep to the sentence's subject: what it studies, in its application or setting. A paper that shares only a method with the sentence is not a source for it. A corrected claim may correct or narrow what the sentence says, but stays on that subject, and on the work the sentence names, if it names one.
+- Keep to the sentence's subject: what it studies, in its application or setting. A paper that shares only a method with the sentence is not a source for it. A corrected claim may correct or narrow what the sentence says, who did the work included, but stays on that subject.
 - If what you find contradicts the claim, or nothing supports it, do not force a citation: submit "revise_claim" with a corrected claim that says no more than one paper's abstract supports, and that paper's id, or "no_support_found". With C the sentence keeps its current citation; with a paper from your searches, that paper replaces it.
 - Finish by calling submit."""
 
@@ -252,9 +252,9 @@ def check_submission(args: dict, library: Library, claim: str,
     verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim)
     if verdict.scope_preserved is not True:
         return None, ("An independent check found that the rewrite changes the subject of the original sentence: "
-                      f"{verdict.explanation} Keep to what the sentence studies, and to the work it names, if it "
-                      "names one; correcting or narrowing what it says is fine. Or look for a paper that supports "
-                      "the original claim.")
+                      f"{verdict.explanation} Keep to what the sentence studies, in its application or setting; "
+                      "correcting or narrowing what it says is fine. Or look for a paper that supports the original "
+                      "claim.")
     if verdict.verdict != SUPPORTED:
         return None, (f"An independent check found that the abstract of {pid} does not fully support the corrected "
                       f"claim: {verdict.explanation} Say no more than that abstract supports.")

@@ -1,0 +1,104 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)"
+  ],
+  "dataset": "eval/data/llm_passages.json",
+  "git": {
+    "pull_requests": [
+      16,
+      17,
+      18
+    ],
+    "commits": [
+      "cd397df806a22d8dcd89396661167552accf2be8",
+      "0e522a0982c5dd34ee437f2c9d013422d1690de5",
+      "this commit"
+    ],
+    "combined_tree": "c22a404ea9d427eb272bc82b00323b5566a85213",
+    "labels_sha256": "d464402f9a7b0f83895a8aa5524aa63fc0d053ee167aa5b76e9a7f8c2a124c6c"
+  },
+  "offline_tests_passed": 215,
+  "elapsed_seconds": 171,
+  "references": {
+    "right": 30,
+    "total": 30
+  },
+  "citation_locations": {
+    "found": 30,
+    "expected": 30,
+    "extra": 0
+  },
+  "support": {
+    "citations_with_real_papers": 29,
+    "not_judged": {},
+    "judged": 29,
+    "within_label": 26,
+    "should_flag_flagged": 15,
+    "should_flag_judged": 15,
+    "should_pass_passed": 3,
+    "should_pass_judged": 4,
+    "borderline_passed": 1,
+    "borderline_flagged": 9,
+    "verdicts_withheld_for_a_quote_not_in_the_abstract": 0,
+    "not_supported_without_quote": {
+      "total": 2,
+      "within_label": 1,
+      "cases": [
+        {
+          "passage": "p05",
+          "ref": 3,
+          "accept": [
+            "not_supported",
+            "insufficient_evidence"
+          ]
+        },
+        {
+          "passage": "p05",
+          "ref": 4,
+          "accept": [
+            "partially_supported",
+            "supported"
+          ]
+        }
+      ]
+    }
+  },
+  "repair": {
+    "total": 26,
+    "decisions": {
+      "revise_claim": 25,
+      "replace": 1
+    },
+    "checks": {
+      "supported": 26
+    },
+    "rewrites_keeping_original_citation": 7,
+    "searches": 94,
+    "answers_sent_back": 1,
+    "sent_back_for_the_subject": 0,
+    "read_by": "Claude (AI)",
+    "version": "final; this set was not used to tune the wording",
+    "subject_objections": [],
+    "suggestions_on_another_application": 0,
+    "compared_with": {
+      "file": "eval/results/llm-passages-20261125-031736.jsonl",
+      "judged_within_label": "29/29",
+      "repairs": 25,
+      "rewrites_keeping_original_citation": "7/21"
+    }
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 146,
+    "input_tokens": 474701,
+    "cached_input_tokens": 280057,
+    "output_tokens": 86285,
+    "list_price_estimate_cny": 0.5454,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "note": "run right after the passage set 2 run in eval/results/llm-passages-20261130-144034.summary.json; together with the example and one check they used 1,641 credits"
+  },
+  "rows_sha256": "c6c3f66417963754be5fe0529acdbc6fd7e89d2c19dd1870855b6c94abf2fa79"
+}

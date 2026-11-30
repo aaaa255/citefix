@@ -42,12 +42,11 @@ Verdicts for the corrected claim:
 - not_supported: the abstract contradicts the claim, or is about something else.
 - insufficient_evidence: the abstract is on the right topic but says too little to decide; the full paper might settle it.
 
-scope_preserved: true when the corrected claim keeps the original sentence's subject: what it studies, in the same
-application or setting, and the same work when the sentence describes one by its authors. The corrected claim may
-correct, narrow or weaken what the sentence says about that subject, its results and conclusions included. It is
-false when the corrected claim is about something else: another application or setting (machine translation for a
-sentence on protein structure prediction), another group's work than the one the sentence names, or a whole field in
-place of that work. A method the two share does not by itself keep the subject.
+scope_preserved: true when the corrected claim is about what the original sentence studies, in the same application or
+setting or in a broader one that includes it (images in general for a sentence on medical images). It may correct,
+narrow or weaken what the sentence says, its results, its conclusions and who did the work included. It is false when
+the corrected claim moves to another application or setting (machine translation for a sentence on protein structure
+prediction). A method the two share does not by itself keep the subject.
 
 Copy, word for word, the one abstract sentence that best supports the corrected claim. Leave "quote" empty if there is none.
 Answer in json, for example:
@@ -64,10 +63,11 @@ Verdicts for the claim:
 - not_supported: the abstract contradicts the claim, or is about something else.
 - insufficient_evidence: the abstract is on the right topic but says too little to decide; the full paper might settle it.
 
-same_subject: true when the paper studies what the sentence is about, in the same application or setting. The authors
-the sentence names do not count, since it may name the wrong ones. It is false when the paper studies something else
-and shares only a method or a term with the sentence, for example a paper that uses transformers for machine
-translation, for a sentence on transformers in protein structure prediction.
+same_subject: true when the paper studies what the sentence is about, in the same application or setting or in a
+broader one that includes it (images in general for a sentence on medical images). The authors the sentence names do
+not count, since it may name the wrong ones. It is false when the paper studies something else and shares only a
+method or a term with the sentence, for example a paper that uses transformers for machine translation, for a
+sentence on transformers in protein structure prediction.
 
 Copy, word for word, the one abstract sentence that best supports the claim. Leave "quote" empty if there is none.
 Answer in json, for example:

@@ -1,0 +1,158 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "pull_requests": [
+      16,
+      17,
+      18
+    ],
+    "commits": [
+      "cd397df806a22d8dcd89396661167552accf2be8",
+      "0e522a0982c5dd34ee437f2c9d013422d1690de5",
+      "299a592a2eec2a4cc35054522af8da5dae071cba"
+    ],
+    "combined_tree": "60d2e3a05401c605e45503a9c073258fcfbb7691",
+    "labels_sha256": "1642be5fb9750bae7aca524422597e47025a9b6bd66bae18ce2f295814f36a91"
+  },
+  "offline_tests_passed": 215,
+  "elapsed_seconds": 242,
+  "references": {
+    "right": 20,
+    "total": 20
+  },
+  "citation_locations": {
+    "found": 20,
+    "expected": 20,
+    "extra": 0
+  },
+  "support": {
+    "citations_with_real_papers": 19,
+    "not_judged": {
+      "identity_unconfirmed": 1
+    },
+    "judged": 18,
+    "within_label": 15,
+    "should_flag_flagged": 14,
+    "should_flag_judged": 14,
+    "should_pass_passed": 1,
+    "should_pass_judged": 1,
+    "borderline_passed": 0,
+    "borderline_flagged": 3,
+    "verdicts_withheld_for_a_quote_not_in_the_abstract": 0,
+    "not_supported_without_quote": {
+      "total": 4,
+      "within_label": 3,
+      "cases": [
+        {
+          "passage": "s2p01",
+          "ref": 5,
+          "accept": [
+            "not_supported"
+          ]
+        },
+        {
+          "passage": "s2p02",
+          "ref": 2,
+          "accept": [
+            "insufficient_evidence",
+            "partially_supported"
+          ]
+        },
+        {
+          "passage": "s2p02",
+          "ref": 4,
+          "accept": [
+            "not_supported"
+          ]
+        },
+        {
+          "passage": "s2p03",
+          "ref": 5,
+          "accept": [
+            "insufficient_evidence",
+            "partially_supported",
+            "not_supported"
+          ]
+        }
+      ]
+    }
+  },
+  "repair": {
+    "total": 19,
+    "decisions": {
+      "revise_claim": 12,
+      "no_support_found": 1,
+      "replace": 6
+    },
+    "checks": {
+      "supported": 17,
+      "partially_supported": 1
+    },
+    "rewrites_keeping_original_citation": 4,
+    "searches": 63,
+    "answers_sent_back": 7,
+    "sent_back_for_the_subject": 6,
+    "read_by": "Claude (AI)",
+    "version": "subject rule with 'the same work when the sentence describes one by its authors'; replacements checked for subject",
+    "subject_objections": [
+      {
+        "passage": "s2p01",
+        "ref": 5,
+        "of": "rewrite",
+        "note": "named work: credits Ying et al. (DiffPool) where the sentence names Chen et al."
+      },
+      {
+        "passage": "s2p01",
+        "ref": 5,
+        "of": "replacement",
+        "note": "DiffPool, on graph classification in general, for a sentence on molecular graphs"
+      },
+      {
+        "passage": "s2p01",
+        "ref": 5,
+        "of": "rewrite",
+        "note": "named work: credits Ngo et al. (MGT) where the sentence names Chen et al."
+      },
+      {
+        "passage": "s2p02",
+        "ref": 4,
+        "of": "replacement",
+        "right": true,
+        "note": "a CNN-BiLSTM paper on protein secondary structure for a sentence on robustness under temperature and ageing"
+      },
+      {
+        "passage": "s2p02",
+        "ref": 5,
+        "of": "rewrite",
+        "note": "named work of a made-up reference"
+      },
+      {
+        "passage": "s2p02",
+        "ref": 5,
+        "of": "rewrite",
+        "note": "named work of a made-up reference"
+      }
+    ],
+    "suggestions_on_another_application": 0
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 113,
+    "input_tokens": 411752,
+    "cached_input_tokens": 273018,
+    "output_tokens": 103010,
+    "list_price_estimate_cny": 0.5562,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 9327,
+    "credits_after_run_and_one_check": 8716,
+    "evaluation_credits": 610
+  },
+  "rows_sha256": "b6b675fc0145c5700e76677ba8f879b86eddb0b459d4cd079932cb651df88531"
+}

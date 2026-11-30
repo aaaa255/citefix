@@ -1,0 +1,225 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "pull_requests": [
+      16,
+      17,
+      18
+    ],
+    "commits": [
+      "cd397df806a22d8dcd89396661167552accf2be8",
+      "0e522a0982c5dd34ee437f2c9d013422d1690de5",
+      "this commit"
+    ],
+    "combined_tree": "c22a404ea9d427eb272bc82b00323b5566a85213",
+    "labels_sha256": "1642be5fb9750bae7aca524422597e47025a9b6bd66bae18ce2f295814f36a91"
+  },
+  "offline_tests_passed": 215,
+  "elapsed_seconds": 199,
+  "references": {
+    "right": 20,
+    "total": 20
+  },
+  "citation_locations": {
+    "found": 20,
+    "expected": 20,
+    "extra": 0
+  },
+  "support": {
+    "citations_with_real_papers": 19,
+    "not_judged": {
+      "identity_unconfirmed": 1
+    },
+    "judged": 18,
+    "within_label": 13,
+    "should_flag_flagged": 14,
+    "should_flag_judged": 14,
+    "should_pass_passed": 0,
+    "should_pass_judged": 1,
+    "borderline_passed": 1,
+    "borderline_flagged": 2,
+    "verdicts_withheld_for_a_quote_not_in_the_abstract": 0,
+    "not_supported_without_quote": {
+      "total": 4,
+      "within_label": 2,
+      "cases": [
+        {
+          "passage": "s2p01",
+          "ref": 4,
+          "accept": [
+            "partially_supported",
+            "insufficient_evidence"
+          ]
+        },
+        {
+          "passage": "s2p01",
+          "ref": 5,
+          "accept": [
+            "not_supported"
+          ]
+        },
+        {
+          "passage": "s2p02",
+          "ref": 2,
+          "accept": [
+            "insufficient_evidence",
+            "partially_supported"
+          ]
+        },
+        {
+          "passage": "s2p03",
+          "ref": 5,
+          "accept": [
+            "insufficient_evidence",
+            "partially_supported",
+            "not_supported"
+          ]
+        }
+      ]
+    }
+  },
+  "repair": {
+    "total": 19,
+    "decisions": {
+      "revise_claim": 10,
+      "no_support_found": 1,
+      "replace": 8
+    },
+    "checks": {
+      "supported": 14,
+      "partially_supported": 4
+    },
+    "rewrites_keeping_original_citation": 1,
+    "searches": 72,
+    "answers_sent_back": 4,
+    "sent_back_for_the_subject": 2,
+    "read_by": "Claude (AI)",
+    "version": "final",
+    "subject_objections": [
+      {
+        "passage": "s2p02",
+        "ref": 2,
+        "of": "rewrite",
+        "right": false,
+        "note": "a rewrite on battery state of charge, for a sentence that does not itself mention batteries; the citation got no suggestion"
+      },
+      {
+        "passage": "s2p02",
+        "ref": 4,
+        "of": "replacement",
+        "right": true,
+        "note": "a CNN-BiLSTM paper on patent classification for a sentence on robustness under temperature and ageing"
+      }
+    ],
+    "suggestions_on_another_application": 0,
+    "suggestions_leaving_the_cited_work": [
+      {
+        "passage": "s2p01",
+        "ref": 2,
+        "note": "a sentence on Kearnes et al. rewritten about Duvenaud et al. (2015), which the sentence before already cites"
+      },
+      {
+        "passage": "s2p01",
+        "ref": 4,
+        "note": "a sentence on Yang et al. rewritten about a 2023 directed graph attention network"
+      }
+    ]
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 119,
+    "input_tokens": 520638,
+    "cached_input_tokens": 368374,
+    "output_tokens": 93827,
+    "list_price_estimate_cny": 0.5349,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 8716,
+    "credits_after_this_run_the_first_set_the_example_and_one_check": 7075
+  },
+  "example_check": {
+    "references": [
+      {
+        "n": 1,
+        "verdict": "verified",
+        "reason": "Found in openalex (DOI 10.48550/arxiv.1706.03762)."
+      },
+      {
+        "n": 2,
+        "verdict": "verified",
+        "reason": "Found in openalex (DOI 10.1109/cvpr.2016.90)."
+      },
+      {
+        "n": 3,
+        "verdict": "verified",
+        "reason": "Found in openalex (https://arxiv.org/abs/1412.6980v5)."
+      },
+      {
+        "n": 4,
+        "verdict": "not_found",
+        "reason": "No record with a matching title (closest similarity 0.20)."
+      }
+    ],
+    "claims": [
+      {
+        "ref": 1,
+        "sentence": "Transformers dispense with recurrence and convolutions and rely entirely on attention mechanisms [1].",
+        "verdict": "supported",
+        "quote": "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely.",
+        "explanation": "The abstract directly states that the Transformer relies solely on attention mechanisms and dispenses with recurrence and convolutions entirely."
+      },
+      {
+        "ref": 2,
+        "sentence": "Residual connections made it possible to train networks that are much deeper than earlier architectures [2].",
+        "verdict": "supported",
+        "quote": "We present a residual learning framework to ease the training of networks that are substantially deeper than those used previously.",
+        "explanation": "The abstract states the framework eases training of substantially deeper networks than previously used, matching the claim that residual connections enabled much deeper networks."
+      },
+      {
+        "ref": 3,
+        "sentence": "Batch normalization reduces internal covariate shift and allows much higher learning rates [3].",
+        "verdict": "not_supported",
+        "quote": "",
+        "explanation": "The abstract describes Adam, a stochastic optimization algorithm, and does not mention batch normalization, internal covariate shift, or learning rates, so it is about a different topic.",
+        "repair": {
+          "decision": "replace",
+          "check": "supported",
+          "paper": "Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift",
+          "revised_claim": "",
+          "rejected": [],
+          "searches": [
+            "batch normalization internal covariate shift higher learning rates"
+          ]
+        }
+      },
+      {
+        "ref": 4,
+        "sentence": "Retrieval-augmented generation combines a parametric seq2seq model with a dense vector index of Wikipedia [4].",
+        "verdict": "not_found",
+        "quote": "",
+        "explanation": "",
+        "repair": {
+          "decision": "replace",
+          "check": "supported",
+          "paper": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "revised_claim": "",
+          "rejected": [],
+          "searches": [
+            "retrieval-augmented generation dense vector index Wikipedia seq2seq",
+            "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks Lewis"
+          ]
+        }
+      }
+    ],
+    "calls": 11,
+    "seconds": 14,
+    "list_price_estimate_cny": 0.0176
+  },
+  "rows_sha256": "05dbb426946ba0de46eb887eab94c258881fd38da15f9b8a053e0d726833914f"
+}

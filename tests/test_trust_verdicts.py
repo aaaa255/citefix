@@ -214,8 +214,9 @@ class RewriteScopeTest(unittest.TestCase):
             self.assertIn("insufficient_evidence:", system)
 
     def test_a_rewrite_may_correct_what_the_sentence_says_about_its_subject(self):
-        # Correcting a result is what a rewrite is for; only a change of subject is sent back.
-        self.assertIn("correct, narrow or weaken", REWRITE_SYSTEM)
+        # Correcting a result, or who reported it, is what a rewrite is for; only a change of subject is sent back.
+        self.assertIn("narrow or weaken", REWRITE_SYSTEM)
+        self.assertIn("who did the work", REWRITE_SYSTEM)
         self.assertNotIn("If unsure, answer false", REWRITE_SYSTEM)
 
 
