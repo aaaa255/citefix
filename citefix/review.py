@@ -7,7 +7,9 @@ those events to the browser as they happen.
 from __future__ import annotations
 
 import dataclasses
+import difflib
 import re
+import unicodedata
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
@@ -26,7 +28,7 @@ _HEADING = re.compile(r"^\s*(references|bibliography|works cited|参考文献)\s
 # "...remains an open research challenge [5]. References"
 _TRAILING_HEADING = re.compile(r"^(.*[.!?。)\]])\s*(?:references|bibliography|works cited|参考文献)\s*[:：]?\s*$",
                                re.IGNORECASE)
-_LIST_NUMBER = re.compile(r"^\s*(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)])\s+")
+_LIST_NUMBER = re.compile(r"^\s*(?:\[(\d{1,3})\]|\((\d{1,3})\)|(\d{1,3})[.)])\s+")
 # What a thesis or paper puts after its reference list: the list ends at the first such heading.
 _AFTER_REFERENCES = re.compile(
     r"^\s*(?=.{0,80}$)(?:(?:appendix|appendices|acknowledge?ments?|supplementary\s+(?:materials?|information))\b"
@@ -92,17 +94,181 @@ def split_passage(text: str) -> tuple[str, list[str]]:
     return text.strip(), []
 
 
-def find_citations(body: str, references: list[str]) -> list[dict]:
+_NUMBER_PART = r"\d{1,3}(?:\s*[-‐‑–—−－]\s*\d{1,3})?"
+_NUMBER_MARKER = re.compile(rf"[\[［]\s*({_NUMBER_PART}(?:\s*[,;，；、]\s*{_NUMBER_PART})*)\s*[\]］]")
+_PAREN_YEAR = re.compile(r"[(（][^()（）\n]*\b(?:18|19|20)\d{2}[a-z]?\b[^()（）\n]*[)）]", re.IGNORECASE)
+_SUPERSCRIPT = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]")
+_CLAIM_DETAILS = re.compile(r"\b(?:no|not|never|neither|nor|without)\b|n['’]t\b|[-−+]?\d+(?:[.,]\d+)*%?",
+                            re.IGNORECASE)
+
+
+_CJK_CHAR = re.compile(r"[㐀-鿿]")
+_OPENING = "([（［【\"'“‘«"
+_CLOSING = ")]）］】\"'”’».!?。！？"
+# Where a sentence ends: its stops, then closing quotes or brackets, or citation numbers set after the stop;
+# but not the stop of "et al.", "e.g.", "Fig." or an initial.
+_SENTENCE_END = re.compile(r"[.!?。！？]+(?:[\]］)）\"'”’]|\s?[\[［][^\]］\n]{1,40}[\]］])*(?=\s|$)|[。！？]")
+_ABBREVIATION = re.compile(r"(?:\b(?:[Ee]t\s+al|e\.g|i\.e|[Cc]f|vs|[Ff]igs?|[Ee]qs?|[Rr]efs?|[Nn]os?|approx|ca|[Dd]r"
+                           r"|Prof|[Vv]ol|pp)|\b[A-Z])$")
+
+
+def _skeleton(text: str) -> tuple[str, list[int]]:
+    """The letters and digits of a text, folded for case and width, with each one's position in the text."""
+    letters, positions = [], []
+    for index, char in enumerate(text):
+        for folded in unicodedata.normalize("NFKC", char).casefold():
+            if folded.isalnum():
+                letters.append(folded)
+                positions.append(index)
+    return "".join(letters), positions
+
+
+def _at_edge(body: str, index: int, step: int) -> bool:
+    """Does a match that starts (step -1) or ends (step +1) at this letter stop at a word's edge? Chinese has none."""
+    neighbour = index + step
+    return bool(_CJK_CHAR.match(body[index])) or not 0 <= neighbour < len(body) or not body[neighbour].isalnum()
+
+
+class _Passage:
+    """The passage's letters, for finding the sentences a model proposes (_source_span). Built when first needed."""
+
+    def __init__(self, body: str):
+        self.body = body
+        self._letters: tuple[str, list[int]] | None = None
+        self._sentences: list[tuple[int, int, str]] | None = None
+
+    @property
+    def letters(self) -> tuple[str, list[int]]:
+        if self._letters is None:
+            self._letters = _skeleton(self.body)
+        return self._letters
+
+    @property
+    def sentences(self) -> list[tuple[int, int, str]]:
+        """Rough spans of single sentences and of two in a row, with their letters."""
+        if self._sentences is None:
+            ends = [match.end() for match in _SENTENCE_END.finditer(self.body)
+                    if not _ABBREVIATION.search(self.body, 0, match.start())] + [len(self.body)]
+            single = [(a + len(text) - len(text.lstrip()), b) for a, b in zip([0, *ends], ends)
+                      if (text := self.body[a:b]).strip()]
+            spans = single + [(a, d) for (a, _), (_, d) in zip(single, single[1:])]
+            self._sentences = [(a, b, _skeleton(self.body[a:b])[0]) for a, b in spans]
+        return self._sentences
+
+
+def _source_span(passage: _Passage, proposed: str) -> tuple[int, int] | None:
+    """Where the proposed sentence is in the passage. A model copying a sentence may change its spacing, quotes,
+    dashes, hyphens and full-width punctuation, join a word that a PDF broke across lines, fix a slip, or leave out a
+    citation number printed right after the full stop. The passage's own words are what get checked."""
+    body, parts = passage.body, proposed.split()
+    if not parts:
+        return None
+    start = r"(?<!\w)" if re.match(r"\w", parts[0]) else ""
+    end = r"(?!\w)" if re.search(r"\w$", parts[-1]) else ""
+    exact = re.search(start + r"\s+".join(re.escape(part) for part in parts) + end, body, re.IGNORECASE)
+    span = (exact.start(), exact.end()) if exact else None
+    wanted = _skeleton(proposed)[0]
+    if span is None and len(wanted) >= 12:  # a shorter one is too short to find by its letters alone
+        letters, positions = passage.letters
+        found = letters.find(wanted)
+        while found >= 0 and span is None:
+            first, last = positions[found], positions[found + len(wanted) - 1]
+            if _at_edge(body, first, -1) and _at_edge(body, last, 1):
+                span = first, last + 1
+            found = letters.find(wanted, found + 1)
+        if span is None:  # a word changed: the passage's sentence with nearly the same letters
+            best = 0.9
+            for a, b, sentence in passage.sentences:
+                if 0.8 * len(wanted) <= len(sentence) <= 1.25 * len(wanted):
+                    matcher = difflib.SequenceMatcher(None, wanted, sentence, autojunk=False)
+                    if matcher.quick_ratio() >= best and (ratio := matcher.ratio()) >= best:
+                        span, best = (a, b), ratio
+    if span is None:
+        return None
+    first, last = span
+    while first > 0 and body[first - 1] in _OPENING:
+        first -= 1
+    while last < len(body) and body[last] in _CLOSING:
+        last += 1
+    # A citation number printed straight after the full stop belongs to the sentence: "...in vision.[3]"
+    if not _NUMBER_MARKER.search(body, first, last):
+        while marker := _NUMBER_MARKER.match(body, last):
+            last = marker.end()
+    return first, last
+
+
+def _reference_positions(references: list[str]) -> dict[int, int]:
+    """A printed reference label points to its position in the list returned by the API."""
+    positions: dict[int, int] = {}
+    ambiguous = set()
+    for position, raw in enumerate(references, 1):
+        match = _LIST_NUMBER.match(unicodedata.normalize("NFKC", raw))
+        label = int(next(group for group in match.groups() if group)) if match else position
+        if label in positions:
+            ambiguous.add(label)
+        positions[label] = position
+    return {label: position for label, position in positions.items() if label not in ambiguous}
+
+
+def _numbered_references(markers: list[re.Match], positions: dict[int, int]) -> set[int]:
+    visible = set()
+    for marker in markers:
+        for part in re.split(r"[,;、]", unicodedata.normalize("NFKC", marker[1])):
+            ends = [int(number) for number in re.findall(r"\d+", part)]
+            visible.update(position for label, position in positions.items() if ends[0] <= label <= ends[-1])
+    return visible
+
+
+def _preserve_claim_details(claim: str, sentence: str, marker: re.Match) -> str:
+    """An isolated end citation covers the preceding text. Keep its quantities and qualifications."""
+    if not re.fullmatch(r"\s*[.!?。！？]*", sentence[marker.end():]):
+        return claim
+    original = (sentence[:marker.start()].rstrip() + sentence[marker.end():].strip()).strip()
+    source_details = _CLAIM_DETAILS.findall(unicodedata.normalize("NFKC", original).casefold())
+    claim_details = _CLAIM_DETAILS.findall(unicodedata.normalize("NFKC", claim).casefold())
+    return original if source_details != claim_details else claim
+
+
+def find_citations(body: str, references: list[str], unplaced: list[str] | None = None) -> list[dict]:
+    """The citations in the passage, each with its sentence as the passage words it. unplaced, when given, collects
+    the sentences the model proposed that are not in the passage, so that they can be reported."""
     numbered = "\n".join(f"[{i}] {ref}" for i, ref in enumerate(references, 1))
     answer = llm.ask_json(EXTRACT_SYSTEM, f"Passage:\n{body}\n\nReference list:\n{numbered}", max_tokens=8000)
+    items = answer.get("citations")
+    if not isinstance(items, list):
+        return []
+    positions = _reference_positions(references)
+    numbered_body = bool(_NUMBER_MARKER.search(body))
+    passage = _Passage(body)
     citations = []
-    for item in answer.get("citations") or []:
-        refs = [r for r in item.get("refs") or [] if isinstance(r, int) and 1 <= r <= len(references)]
-        claim = str(item.get("claim") or "").strip()
-        if refs and claim:
-            citations.append({"sentence": str(item.get("sentence") or claim).strip(), "claim": claim,
-                              "refs": list(dict.fromkeys(refs))})
-    return citations
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        proposed, claim, refs = (item.get(key) for key in ("sentence", "claim", "refs"))
+        if not isinstance(proposed, str) or not isinstance(claim, str) or not isinstance(refs, list):
+            continue
+        refs = list(dict.fromkeys(r for r in refs if type(r) is int and 1 <= r <= len(references)))
+        claim = claim.strip()
+        span = _source_span(passage, proposed) if refs and claim else None
+        if span is None:
+            if refs and claim and unplaced is not None:
+                unplaced.append(proposed)
+            continue
+        sentence = body[span[0]:span[1]]
+        markers = list(_NUMBER_MARKER.finditer(sentence))
+        if not (_PAREN_YEAR.search(unicodedata.normalize("NFKC", sentence)) or _SUPERSCRIPT.search(sentence)):
+            if markers:
+                visible = _numbered_references(markers, positions)
+                # A range or a group may include several sources. Only a single visible work resolves a swap.
+                refs = list(visible) if len(visible) == 1 else [r for r in refs if r in visible]
+                if len(markers) == len(visible) == 1:
+                    claim = _preserve_claim_details(claim, sentence, markers[0])
+            elif numbered_body:
+                continue
+        if refs:
+            citations.append((span[0], {"sentence": sentence, "claim": claim, "refs": refs}))
+    citations.sort(key=lambda citation: citation[0])
+    return [citation for _, citation in citations]
 
 
 # --- formatting papers for people -------------------------------------------------------------
@@ -240,11 +406,12 @@ def review_passage(text: str, repair: bool = True, emit: Emit | None = None,
 
     existence: list[ExistenceResult | None] = [None] * len(references)
     citations: list[dict] = []
+    unplaced: list[str] = []
     reading = llm.available()  # a reference the rules cannot read is read by the model, when there is one
     with ThreadPoolExecutor(max_workers=6) as pool:
         pending = {pool.submit(check_reference, ref, reading): i for i, ref in enumerate(references)}
         if body:
-            pending[pool.submit(find_citations, body, references)] = "citations"
+            pending[pool.submit(find_citations, body, references, unplaced)] = "citations"
         for future in as_completed(pending):
             tag = pending[future]
             if tag == "citations":
@@ -254,6 +421,10 @@ def review_passage(text: str, repair: bool = True, emit: Emit | None = None,
                 existence[tag] = future.result()
                 emit("reference", _reference_event(tag + 1, existence[tag]))
 
+    # A citation number left unchecked shows in the passage; a citation by author and year does not, so say so.
+    if unplaced and not _NUMBER_MARKER.search(body):
+        emit("notice", {"text": f"The model found {len(unplaced)} more citation(s) in sentences that are not "
+                                "worded as in the passage, so they were not checked."})
     pairs = [(n, cite, number) for n, cite in enumerate(citations) for number in cite["refs"]]
     if len(pairs) > max_checks:
         emit("notice", {"text": f"Only the first {max_checks} of {len(pairs)} citations were checked."})
