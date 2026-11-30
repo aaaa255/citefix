@@ -1,0 +1,95 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "base": "main at 585fc87 (pull requests #16, #17 and #18 merged)",
+    "change": "this commit",
+    "tree": "3fa4b9f0ad95e24973ff77ac63be28e42c822158",
+    "labels_sha256": "527aad3a4e37dd2d04c2f286c856ec289a23bfddfb180225b3b4cc5fb03db490"
+  },
+  "offline_tests_passed": 217,
+  "elapsed_seconds": 156,
+  "references": {
+    "right": 20,
+    "total": 20
+  },
+  "citations_found": "20/20",
+  "this_run": {
+    "judged": 18,
+    "within_label": 14,
+    "repairs": 19,
+    "decisions": {
+      "revise_claim": 12,
+      "no_support_found": 1,
+      "replace": 6
+    },
+    "checks": {
+      "supported": 17,
+      "partially_supported": 1
+    },
+    "rewrites_keeping_original_citation": 6,
+    "rewrites": 12,
+    "searches": 53,
+    "answers_sent_back": 4,
+    "sent_back_for_the_subject": 2
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 98,
+    "input_tokens": 309282,
+    "cached_input_tokens": 194041,
+    "output_tokens": 73367,
+    "list_price_estimate_cny": 0.4126,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 7004,
+    "credits_after_this_run_and_one_check": 6523,
+    "evaluation_credits": 480
+  },
+  "compared_with": {
+    "file": "eval/results/llm-passages-20261130-144034.jsonl",
+    "note": "the same day, before this change",
+    "judged": 18,
+    "within_label": 13,
+    "repairs": 19,
+    "decisions": {
+      "revise_claim": 10,
+      "no_support_found": 1,
+      "replace": 8
+    },
+    "checks": {
+      "supported": 14,
+      "partially_supported": 4
+    },
+    "rewrites_keeping_original_citation": 1,
+    "rewrites": 10,
+    "searches": 72,
+    "answers_sent_back": 4,
+    "sent_back_for_the_subject": 2,
+    "calls": 119,
+    "elapsed_seconds": 199,
+    "list_price_estimate_cny": 0.5349
+  },
+  "read_by": "Claude (AI)",
+  "suggestions_on_another_application": [
+    {
+      "passage": "s2p02",
+      "ref": 4,
+      "paper": "Aero-Engine Remaining Useful Life Prediction Based on CNN-BiLSTM Bidirectional Temporal Modeling (2026)",
+      "note": "the paragraph is on batteries, but the sentence only says 'robustness under varying temperature and aging conditions', and the subject check reads the sentence alone"
+    }
+  ],
+  "near_misses": [
+    {
+      "passage": "s2p01",
+      "ref": 4,
+      "note": "a sentence on Yang et al.'s directed bond messages rewritten about directional message passing (DimeNet), a different method with a similar name"
+    }
+  ],
+  "rows_sha256": "1b61b361eb2087ab50fbed4604ac2c49b7e7874a3113896241577471983fc654"
+}

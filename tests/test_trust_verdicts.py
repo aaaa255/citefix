@@ -8,6 +8,7 @@ from citefix import sources
 from citefix.citation_coverage import unchecked_numbers
 from citefix.existence import NOT_FOUND, SUSPICIOUS, check_reference
 from citefix.repair import NONE_FOUND, REPLACE, REVISE, Library, RepairResult, check_submission, find_support
+from citefix.repair import SYSTEM as AGENT_SYSTEM
 from citefix.review import _check_claim, _reference_event, review_passage
 from citefix.sources import Candidate
 from citefix.support import (PARTIAL, REPLACE_SYSTEM, REWRITE_SYSTEM, SUPPORTED, UNCLEAR, UNSUPPORTED,
@@ -267,6 +268,32 @@ class ReplacementSubjectTest(unittest.TestCase):
         self.assertEqual([step.action for step in result.steps], ["search", "rejected", "submit"])
         self.assertIn("changes the subject", result.steps[1].detail)
         self.assertEqual(asked, [self.sentence, self.sentence])
+
+
+class CitedPaperFirstTest(unittest.TestCase):
+    def test_the_agent_is_told_to_try_the_cited_paper_before_searching(self):
+        self.assertIn("try C first, before any search", AGENT_SYSTEM)
+
+    def test_a_sentence_narrowed_to_the_cited_paper_needs_no_search(self):
+        cited = Candidate("crossref", TITLE, 2020, ["Li Wang"], abstract=ABSTRACT)
+        narrowed = "The model reduced fluctuations in successive battery readings in a laboratory."
+        turn = {"tool_calls": [{"id": "1", "function": {"name": "submit", "arguments": json.dumps({
+            "decision": REVISE, "paper_id": "C", "quote": ABSTRACT, "revised_claim": narrowed})}}]}
+        briefs = []
+
+        def chat(messages, **kwargs):
+            briefs.append(messages[1]["content"])
+            return turn, "stop"
+
+        with patch("citefix.repair.llm.chat", side_effect=chat), \
+                patch("citefix.repair.sources.openalex") as openalex, \
+                patch("citefix.repair.judge_support", return_value=SupportResult(SUPPORTED, ABSTRACT, True, "", True)):
+            result = find_support(CLAIM["claim"], REFERENCE, "partially_supported", cited_paper=cited,
+                                  original_sentence=CLAIM["sentence"])
+        self.assertEqual((result.decision, result.keeps_citation, result.revised_claim), (REVISE, True, narrowed))
+        self.assertEqual([step.action for step in result.steps], ["submit"])
+        openalex.assert_not_called()
+        self.assertIn(ABSTRACT[:60], briefs[0])  # the agent sees the cited paper's abstract from the start
 
 
 class NumberCoverageTest(unittest.TestCase):
