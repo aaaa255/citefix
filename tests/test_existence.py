@@ -263,7 +263,59 @@ class FieldsTest(unittest.TestCase):
         raw = "Y. LeCun, Y. Bengio, and G. Hinton, Another Journal 521, 436 (2015)."
         ref = parse_reference(raw)
         self.assertIsNone(ref.title)
-        self.assertNotEqual(decide(ref, [score(ref, DEEP_LEARNING)])[0], VERIFIED)
+        verdict, reason, match = decide(ref, [score(ref, DEEP_LEARNING)])
+        # Not verified, and not "not found" either: the details are a real paper's, which the reason names.
+        self.assertEqual((verdict, match.cand), (SUSPICIOUS, DEEP_LEARNING))
+        self.assertIn("“Deep learning”", reason)
+
+    def test_journal_abbreviations_in_titleless_references(self):
+        # Physics, chemistry and astronomy styles leave the title out and abbreviate the journal: by a word's start,
+        # a contraction ("Natl"), an initial ("R."), or an acronym ("ApJ", "MNRAS", "JHEP").
+        cases = [
+            ("B. P. Abbott et al., Phys. Rev. Lett. 116, 061102 (2016).", "Benjamin P. Abbott",
+             "Physical Review Letters", "116", "061102"),
+            ("L. Fu, Phys. Rev. B 93, 155101 (2016).", "Liang Fu",
+             "Physical review. B./Physical review. B", "93", "155101"),
+            ("O. M. Yaghi, J. Am. Chem. Soc. 137, 1234 (2016).", "Omar M. Yaghi",
+             "Journal of the American Chemical Society", "137", "1234-1240"),
+            ("J. Smith, Proc. Natl. Acad. Sci. USA 113, 7076 (2016).", "John Smith",
+             "Proceedings of the National Academy of Sciences", "113", "7076-7081"),
+            ("Smith, J., Riess, A. G., et al. 2016, ApJ, 826, 56", "John Smith",
+             "The Astrophysical Journal", "826", "56"),
+            ("Smith J., 2016, MNRAS, 460, 1270", "John Smith",
+             "Monthly Notices of the Royal Astronomical Society", "460", "1270-1285"),
+            ("Smith J., et al. 2016, A&A, 594, A13", "John Smith", "Astronomy and Astrophysics", "594", "A13"),
+            ("J. Smith, Phil. Trans. R. Soc. A 374, 20150202 (2016).", "John Smith",
+             "Philosophical Transactions of the Royal Society A Mathematical Physical and Engineering Sciences",
+             "374", "20150202"),
+            ("J. Smith, JHEP 05, 123 (2016).", "John Smith", "Journal of High Energy Physics", "2016", "123"),
+            ("J. Smith, Nucl. Instrum. Methods Phys. Res., Sect. A 600, 12 (2016).", "John Smith",
+             "Nuclear Instruments and Methods in Physics Research Section A Accelerators Spectrometers Detectors "
+             "and Associated Equipment", "600", "12-15"),
+            ("J. Smith, Z. Phys. 37, 863 (2016).", "John Smith", "Zeitschrift für Physik", "37", "863-867"),
+            ("J. Smith, Nucl. Instrum. Methods Phys. Res. A 600, 12 (2016).", "John Smith",
+             "Nuclear Instruments and Methods in Physics Research Section A", "600", "12-15"),
+            # From the random and published reference sets: "Part." is Particles, and a volume set against the name.
+            ("I. Ya. Aref’eva, Phys. Part. Nucl. 52, 512 (2016).", "I. Ya. Aref’eva",
+             "Physics of Particles and Nuclei", "52", "512-520"),
+            ("Rahmanzadeh M, Khavasi A 2016 Opt. Express28 16439", "Mahdi Rahmanzadeh", "Optics Express", "28",
+             "16439"),
+        ]
+        for raw, author, venue, volume, pages in cases:
+            with self.subTest(venue=venue):
+                ref = parse_reference(raw)
+                record = Candidate("openalex", "A paper whose title the reference leaves out", 2016, [author],
+                                   venue=venue, volume=volume, pages=pages)
+                self.assertEqual(decide(ref, [score(ref, record)])[0], VERIFIED)
+
+    def test_a_journal_is_not_read_from_authors_initials_or_a_shorter_name(self):
+        nature = dataclasses.replace(DEEP_LEARNING, venue="Nature Communications")
+        ref = parse_reference("Y. LeCun, Y. Bengio, and G. Hinton, Nature 521, 436 (2015).")
+        self.assertNotEqual(decide(ref, [score(ref, nature)])[0], VERIFIED)  # Nature is not Nature Communications
+        astro = Candidate("openalex", "A paper", 2016, ["A. A. Smith"], venue="Astronomy and Astrophysics",
+                          volume="21", pages="45")
+        ref = parse_reference("A. A. Smith, Another Journal 21, 45 (2016).")
+        self.assertNotEqual(decide(ref, [score(ref, astro)])[0], VERIFIED)  # "A. A." is not "A&A"
 
     def test_journal_acronym_and_expansion_from_one_index_field(self):
         cases = [

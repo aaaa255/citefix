@@ -21,10 +21,21 @@ class QuoteTest(unittest.TestCase):
         self.assertTrue(quote_in("We propose a new simple network architecture the Transformer based solely "
                                  "on attention mechanisms", ABSTRACT))
 
+    def test_another_kind_of_hyphen_or_dash_counts(self):
+        # Publishers print U+2010 hyphens, en dashes and minus signs where a model copying the sentence types "-".
+        text = ("We enrolled 120 patients with COVID‐19 in a double‐blind, long‑term trial from "
+                "2010–2020—the largest so far. Mortality fell by −4.8 points with trans­fusion.")
+        self.assertTrue(quote_in("We enrolled 120 patients with COVID-19 in a double-blind, long-term trial "
+                                 "from 2010-2020, the largest so far.", text))
+        self.assertTrue(quote_in("Mortality fell by -4.8 points with transfusion.", text))
+        self.assertTrue(quote_in("Mortality fell by −4.8 points", "Mortality fell by -4.8 points."))
+
     def test_omitting_a_negation_or_negative_sign_does_not_count(self):
         text = "We found the treatment did not improve the primary outcome in our study. The effect was -4.8."
         self.assertFalse(quote_in("We found the treatment did improve the primary outcome in our study.", text))
         self.assertFalse(quote_in("The effect was 4.8.", text))
+        self.assertFalse(quote_in("Mortality fell by 4.8 points", "Mortality fell by −4.8 points."))
+        self.assertFalse(quote_in("We enrolled 120 patients", "We enrolled 12 patients."))
 
     def test_invented_quote_does_not_count(self):
         self.assertFalse(quote_in("Transformers outperform convolutional networks on ImageNet.", ABSTRACT))

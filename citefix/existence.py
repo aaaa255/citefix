@@ -14,7 +14,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from functools import partial
+from functools import lru_cache, partial
 
 from . import llm, sources
 from .sources import Candidate
@@ -39,7 +39,8 @@ class Scored:
     score: float
     via: str  # "title": compared with the parsed title; "text": found inside the raw reference;
     # "fields": the record's author, year and title or volume and page are in the reference (_fields_agree);
-    # "details": its author, year, volume and page are, but the reference gives another title (_cites_other_title)
+    # "details": its author, year, volume and page are, but the reference gives another title (_cites_other_title);
+    # "venue": its author, year, volume and page are, but not its journal's name
     year_ok: bool | None
     author_ok: bool | None
     doi_match: bool | None = None  # the reference's DOI or arXiv id names this record; None when either has none
@@ -118,10 +119,79 @@ def _same_venue_word(a: str, b: str) -> bool:
     return a == b or ((len(short) >= 2 or short == "j") and long.startswith(short))
 
 
+# Words a journal's name loses when it is abbreviated: articles and prepositions (English, French, German, Italian).
+_JOURNAL_STOP_WORDS = {"and", "at", "de", "der", "des", "di", "du", "et", "for", "fur", "il", "in", "la", "le", "of",
+                       "on", "the", "und"}
+# Words of a journal's name that a reference may leave out before a series letter: "Nucl. Instrum. Methods Phys.
+# Res. A" for "... Physics Research Section A". A reference that keeps them abbreviates them like any other word.
+_OPTIONAL_WORDS = {"part", "section", "series"}
+# What follows a journal's name in a reference: its volume, or a word that comes before the volume.
+_VOLUME_WORDS = {"band", "bd", "issue", "no", "nr", "p", "pp", "t", "tom", "v", "vol", "volume"}
+
+
+def _journal_words(text: str) -> list[str]:
+    # A volume printed against the journal's name ("Opt. Express28") is a word of its own.
+    text = re.sub(r"(?<=[a-z])(?=[0-9])", " ", normalize(html.unescape(text)))
+    return [word for word in text.split() if word not in _JOURNAL_STOP_WORDS]
+
+
+def _abbreviates(short: str, word: str) -> bool:
+    """Is a cited word this word of a journal's name, or an abbreviation of it: its start ("Phys" for Physics),
+    a contraction that keeps its first letter ("Natl" for National, the "Ap" of "ApJ" for Astrophysical) or its
+    initial ("R." for Royal)?"""
+    if short == word:
+        return True
+    if not short or short[0] != word[0] or len(short) >= len(word) or short.isdigit():
+        return False
+    rest = iter(word[1:])
+    return all(char in rest for char in short[1:])
+
+
+@lru_cache(maxsize=4096)
+def _spells(token: str, words: tuple[str, ...]) -> bool:
+    """Does one cited word abbreviate several words of a journal's name, a part for each ("ApJ", "MNRAS", "JHEP")?"""
+    if not words:
+        return not token
+    return any(_abbreviates(token[:n], words[0]) and _spells(token[n:], words[1:])
+               for n in range(1, len(token) - len(words) + 2))
+
+
+def _names_journal(cited: list[str], name: list[str]) -> bool:
+    """Do consecutive cited words write this journal's name, in full or abbreviated? They must give the whole name,
+    or its first words (two at least) right before the volume: "Phil. Trans. R. Soc. A 374" for "Philosophical
+    Transactions of the Royal Society A: Mathematical, Physical and Engineering Sciences". Initials alone must also
+    come right before the volume ("A&A, 594"), so that authors' initials ("A. A. Smith") do not pass for a journal."""
+    def at_volume(i: int) -> bool:
+        return i == len(cited) or cited[i][0].isdigit() or cited[i] in _VOLUME_WORDS
+
+    # A state (i, j, worded): the cited words before i wrote name[:j], with a word of two letters or more if worded.
+    # What can follow a state does not depend on where its run started, so states are visited once in all.
+    stack, seen = [(start, 0, False) for start in range(len(cited))], set()
+    while stack:
+        i, j, worded = stack.pop()
+        if (j == len(name) and (worded or at_volume(i))) or (j >= 2 and at_volume(i)):
+            return True
+        if i == len(cited) or j == len(name) or (i, j, worded) in seen:
+            continue
+        seen.add((i, j, worded))
+        if name[j] in _OPTIONAL_WORDS:
+            stack.append((i, j + 1, worded))
+        token = cited[i]
+        if _abbreviates(token, name[j]):
+            stack.append((i + 1, j + 1, worded or len(token) > 1))
+        if len(token) <= 8:  # an acronym
+            stack.extend((i + 1, j + k, True) for k in range(2, min(len(token), len(name) - j) + 1)
+                         if _spells(token, tuple(name[j:j + k])))
+    return False
+
+
 def _venue_in_reference(ref: ParsedRef, cand: Candidate) -> bool:
-    """Match the printed journal name or an abbreviation before trusting volume and page."""
+    """Is the record's journal named in the reference, in full or abbreviated? Then its volume and page can vouch
+    for the reference (_fields_agree)."""
     venue = cand.venue or ""
-    names = [venue]
+    # OpenAlex gives some journals two names joined by "/": "Physical review. B./Physical review. B".
+    parts = venue.split("/")
+    names = parts if len(parts) > 1 and all(len(normalize(part).split()) >= 2 for part in parts) else [venue]
     # A catalogue may put the abbreviation and full name in the same field: "RöFo - Fortschritte …",
     # "EPL (Europhysics Letters)". Treat the two forms as alternatives when the prefix is an acronym.
     expanded = re.fullmatch(r"(\w{2,8})(?:\s+[-–—]\s+(.+)|\s+\(([^()]+)\))", venue)
@@ -133,13 +203,8 @@ def _venue_in_reference(ref: ParsedRef, cand: Candidate) -> bool:
         # When the parser kept the venue in the title, remove just the indexed title.
         title = indexed if indexed and parsed.startswith(indexed + " ") else parsed
         text = f" {text} ".replace(f" {title} ", " ", 1)
-    cited = _venue_words(text)
-    for name in names:
-        expected = _venue_words(name)
-        if expected and any(all(_same_venue_word(a, b) for a, b in zip(cited[i:i + len(expected)], expected))
-                            for i in range(len(cited) - len(expected) + 1)):
-            return True
-    return False
+    cited = _journal_words(text)
+    return any(_names_journal(cited, words) for words in map(_journal_words, names) if words)
 
 
 def _venue_fragment(ref: ParsedRef, venue: str) -> bool:
@@ -164,7 +229,8 @@ def _fields_agree(ref: ParsedRef, cand: Candidate) -> str | None:
     The record's first author must be the reference's (or, when none was read, open it), and its year must be
     there, with either most of its title ("title") or its journal, volume and first page ("numbers"). This finds
     references in styles that leave the title out (AIP: "Y. LeCun, Y. Bengio, and G. Hinton, Nature 521, 436
-    (2015).") and ones whose title the parser could not tell apart. None when the details do not agree."""
+    (2015).") and ones whose title the parser could not tell apart. "venue" when the volume and page agree but
+    the record's journal is not written in the reference; None when the details do not agree."""
     if not cand.authors or not cand.year:
         return None
     first = cand.authors[0]
@@ -187,8 +253,8 @@ def _fields_agree(ref: ParsedRef, cand: Candidate) -> str | None:
     if partial_similarity(cand.title, ref.text) >= 0.75 and not (cited and whole != cited and whole in cited):
         return "title"
     volume, page = _first_number(cand.volume), _first_number(cand.pages)
-    if volume and page and volume != page and {volume, page} <= numbers and _venue_in_reference(ref, cand):
-        return "numbers"
+    if volume and page and volume != page and {volume, page} <= numbers:
+        return "numbers" if _venue_in_reference(ref, cand) else "venue"
     return None
 
 
@@ -243,11 +309,15 @@ def score(ref: ParsedRef, cand: Candidate, named: bool = False) -> Scored:
         value, via = SAME_PAPER, "title"
     if value < SAME_PAPER or (not ref.title and author_ok is None):
         agreed = _fields_agree(ref, cand)
-        # The record's volume and page vouch for the reference only when it does not name another paper.
-        if agreed == "title" or (agreed == "numbers" and not _cites_other_title(ref, cand)):
+        # The record's volume and page vouch for the reference only when it does not name another paper, and the
+        # reference names the record's journal; otherwise decide() says whose details they are.
+        other_title = agreed in ("numbers", "venue") and _cites_other_title(ref, cand)
+        if agreed == "title" or (agreed == "numbers" and not other_title):
             value, via = max(value, SAME_PAPER), "fields"
-        elif agreed == "numbers":
+        elif other_title:
             via = "details"
+        elif agreed == "venue":
+            via = "venue"
     return Scored(cand, value, via, year_ok, author_ok, doi_match)
 
 
@@ -310,6 +380,15 @@ def decide(ref: ParsedRef, scored: list[Scored], doi_state: str | None = None) -
     verdict, reason, match = _decide(ref, scored, doi_state)
     details = [s for s in scored if s.via == "details"] if verdict != VERIFIED else []
     titled = match if match is not None and match.score >= SAME_PAPER else None
+    venue = [s for s in scored if s.via == "venue"] if verdict != VERIFIED and titled is None else []
+    if venue and not details:
+        # A real paper's first author, year, volume and page, with its journal written in a way not recognised
+        # (or another journal): too close to call it not found, not enough to call it verified.
+        real = max(venue, key=lambda s: (s.cand.doi is not None, s.year_ok is True))
+        where = f"DOI {real.cand.doi}" if real.cand.doi else (real.cand.url or real.cand.source)
+        return (SUSPICIOUS, f"The first author, year, volume and page are those of “{real.cand.title}” "
+                            f"({real.cand.venue or 'journal unknown'}, {real.cand.year}, {where}), but that journal's "
+                            "name could not be matched in this reference.", real)
     if not details or (titled is not None and titled.author_ok is not False):
         return verdict, reason, match
     # A real paper's first author, year, volume and page, under the title of another paper or of none in any index:

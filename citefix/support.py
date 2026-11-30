@@ -41,14 +41,19 @@ class SupportResult:
     explanation: str
 
 
-_QUOTE_TOKENS = re.compile(r"\b\d+(?:[.,:/]\d+)+\b|[^\W_]+|[-−+±=<>≤≥]")
+# Hyphens, dashes and minus signs, which abstracts often print as U+2010 or an en dash where a model types "-".
+_DASHES = re.compile("[‐-―−﹘﹣－]")
+# Words, numbers with a sign only where nothing joins it to the word before ("-4.8", not the "19" of "COVID-19"),
+# and the signs of comparisons. A hyphen or dash between words or numbers is punctuation.
+_QUOTE_TOKENS = re.compile(r"(?<!\w)[-+]?\d+(?:[.,:/]\d+)*|[^\W_]+|[+±=<>≤≥]")
 
 
 def quote_in(quote: str, text: str) -> bool:
-    """A contiguous quote may vary in case, spacing or prose punctuation. Keep words, numbers and signs."""
+    """A contiguous quote may vary in case, spacing, prose punctuation or the kind of hyphen or dash.
+    Keep words, numbers and signs."""
     def words(value: str) -> str:
-        value = unicodedata.normalize("NFKC", value).casefold().replace("−", "-")
-        return " ".join(_QUOTE_TOKENS.findall(value))
+        value = unicodedata.normalize("NFKC", value).casefold().replace("­", "")  # and soft hyphens
+        return " ".join(_QUOTE_TOKENS.findall(_DASHES.sub("-", value)))
 
     copied = words(quote)
     return bool(copied) and f" {copied} " in f" {words(text)} "
