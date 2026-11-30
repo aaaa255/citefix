@@ -144,7 +144,8 @@ def main() -> int:
                                  "keeps_citation": fix.keeps_citation,
                                  "paper": {"title": fix.paper.title, "year": fix.paper.year, "doi": fix.paper.doi,
                                            "authors": fix.paper.authors[:3]} if fix.paper else None,
-                                 "searches": [s.detail for s in fix.steps if s.action == "search"]}
+                                 "searches": [s.detail for s in fix.steps if s.action == "search"],
+                                 "rejected": [s.detail for s in fix.steps if s.action == "rejected"]}
             rows.append(row)
             mark = "ok  " if row["right"] else "MISS"
             print(f"{mark} {pid} cites [{cite['ref']}] {row['group']:<10} -> {verdict:<21} {row['explanation'][:150]}")
@@ -199,6 +200,8 @@ def main() -> int:
                         for name in (REPLACE, REVISE, "no_support_found")))
         rewrites = [f for f in fixes if f["decision"] == REVISE]
         print("  rewrites keeping the citation:     ", sum(f["keeps_citation"] for f in rewrites), "of", len(rewrites))
+        print("  answers the check sent back:       ", sum(len(f["rejected"]) for f in fixes),
+              f"(changed the subject: {sum('same research object' in r for f in fixes for r in f['rejected'])})")
     print(llm.usage_summary(before))
     print(f"time: {time.monotonic() - started:.0f} s")
 

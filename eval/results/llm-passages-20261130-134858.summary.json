@@ -1,0 +1,246 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "pull_requests": [
+      16,
+      17,
+      18
+    ],
+    "commits": [
+      "cd397df806a22d8dcd89396661167552accf2be8",
+      "0e522a0982c5dd34ee437f2c9d013422d1690de5",
+      "94291ef1064769bd714fbcccec1a88b7e6d03c74"
+    ],
+    "combined_tree": "2c599e6f13a10cd2071abe5ba9ff72e6734155ee",
+    "eval_script": "run_llm_passages.py also saved each answer the check sent back (this commit)",
+    "labels_sha256": "1642be5fb9750bae7aca524422597e47025a9b6bd66bae18ce2f295814f36a91"
+  },
+  "offline_tests_passed": 212,
+  "elapsed_seconds": 188,
+  "passages_checked": 4,
+  "references": {
+    "right": 20,
+    "total": 20,
+    "real_verified": 18,
+    "wrong_year_flagged": 1,
+    "fabricated_not_found": 1
+  },
+  "citation_locations": {
+    "found": 20,
+    "expected": 20,
+    "extra": 0
+  },
+  "support": {
+    "citations_with_real_papers": 19,
+    "identity_unconfirmed": 1,
+    "judged": 18,
+    "within_label": 17,
+    "should_flag_flagged": 14,
+    "should_flag_judged": 14,
+    "should_pass_passed": 1,
+    "should_pass_judged": 1,
+    "borderline_passed": 1,
+    "borderline_flagged": 2,
+    "verdicts": {
+      "partially_supported": 9,
+      "not_supported": 6,
+      "supported": 2,
+      "insufficient_evidence": 1
+    },
+    "positive_verdicts_withheld_for_a_quote_not_in_the_abstract": 0,
+    "not_supported_without_quote": {
+      "total": 3,
+      "within_label": 2,
+      "cases": [
+        {
+          "passage": "s2p01",
+          "ref": 5,
+          "accept": [
+            "not_supported"
+          ]
+        },
+        {
+          "passage": "s2p02",
+          "ref": 2,
+          "accept": [
+            "insufficient_evidence",
+            "partially_supported"
+          ]
+        },
+        {
+          "passage": "s2p02",
+          "ref": 4,
+          "accept": [
+            "not_supported"
+          ]
+        }
+      ],
+      "note": "The draft's rule before the review would have made all of them insufficient_evidence."
+    }
+  },
+  "repair": {
+    "total": 18,
+    "decisions": {
+      "revise_claim": 5,
+      "replace": 10,
+      "no_support_found": 3
+    },
+    "checks": {
+      "supported": 8,
+      "partially_supported": 7
+    },
+    "rewrites_keeping_original_citation": 3,
+    "answers_sent_back": 11,
+    "sent_back_as_changing_the_subject": 8,
+    "subject_objections_read_by": "Claude (AI)",
+    "subject_objections": [
+      {
+        "passage": "s2p01",
+        "ref": 1,
+        "stays_on_same_work_or_topic": true,
+        "note": "the cited paper's own abstract; 'comparable to fixed fingerprints' corrected to 'better', as the abstract says"
+      },
+      {
+        "passage": "s2p01",
+        "ref": 1,
+        "stays_on_same_work_or_topic": false,
+        "note": "another paper; graph convolutional models in general instead of Duvenaud et al.'s network"
+      },
+      {
+        "passage": "s2p01",
+        "ref": 2,
+        "stays_on_same_work_or_topic": true,
+        "note": "the cited paper's own abstract; its caveat that graph convolutions do not outperform all fingerprint methods instead of 'a drop-in replacement'"
+      },
+      {
+        "passage": "s2p01",
+        "ref": 4,
+        "stays_on_same_work_or_topic": true,
+        "note": "the cited paper's own abstract; what it says about Yang et al.'s model, without directed bond messages and toxicity"
+      },
+      {
+        "passage": "s2p01",
+        "ref": 4,
+        "stays_on_same_work_or_topic": false,
+        "note": "another group's directional message passing (DimeNet) on QM9, for a sentence about Yang et al."
+      },
+      {
+        "passage": "s2p02",
+        "ref": 2,
+        "stays_on_same_work_or_topic": false,
+        "note": "another paper's GRU-versus-LSTM comparison, for a sentence about How et al.'s comparison"
+      },
+      {
+        "passage": "s2p02",
+        "ref": 2,
+        "stays_on_same_work_or_topic": false,
+        "note": "another paper's CNN-GRU result, for a sentence about How et al.'s comparison"
+      },
+      {
+        "passage": "s2p04",
+        "ref": 1,
+        "stays_on_same_work_or_topic": true,
+        "note": "another paper on the sentence's own topic (CNNs in bearing fault diagnosis), narrowed to their attention for feature learning; the sentence names no authors"
+      }
+    ],
+    "subject_change_through_a_replacement": [
+      {
+        "passage": "s2p02",
+        "ref": 4,
+        "paper": "Named Entity Recognition with Bidirectional LSTM-CNNs (2016)",
+        "check": "partially_supported",
+        "note": "a battery state-of-charge paragraph; the subject check covers rewrites, not replacements"
+      }
+    ],
+    "compared_with_november_29": {
+      "rewrites_that_changed_the_subject_then": [
+        "s2p02 ref 2 (speech recognition)",
+        "s2p02 ref 4 (fake-news detection)"
+      ],
+      "now": {
+        "s2p02 ref 2": "no suggestion",
+        "s2p02 ref 4": "replacement by the paper above"
+      },
+      "usable_rewrites_then_lost_now": {
+        "s2p01 ref 2": "replacement by Duvenaud et al. (2015), which ref 1 already cites",
+        "s2p01 ref 4": "no suggestion"
+      }
+    }
+  },
+  "openalex": {
+    "credits_before": 9999,
+    "credits_after_run_and_one_check": 9358,
+    "evaluation_credits": 640
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 116,
+    "input_tokens": 404921,
+    "cached_input_tokens": 276472,
+    "output_tokens": 97361,
+    "list_price_estimate_cny": 0.5234,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json",
+    "displayed_balance_before_cny": 49.06,
+    "displayed_balance_after_cny": 48.54
+  },
+  "compared_with": {
+    "file": "eval/results/llm-passages-20261129-174059.summary.json",
+    "run_by": "Codex (AI)",
+    "pull_requests": [
+      16,
+      17
+    ],
+    "judged_within_label": "12/15",
+    "no_abstract": 4,
+    "calls": 84,
+    "elapsed_seconds": 84,
+    "list_price_estimate_cny": 0.2925
+  },
+  "example_check": {
+    "passage": "examples/passage.txt",
+    "references": [
+      "verified",
+      "verified",
+      "verified",
+      "not_found"
+    ],
+    "citations": [
+      {
+        "ref": 1,
+        "verdict": "supported",
+        "quote": true
+      },
+      {
+        "ref": 2,
+        "verdict": "supported",
+        "quote": true
+      },
+      {
+        "ref": 3,
+        "verdict": "not_supported",
+        "quote": false,
+        "repair": "replace",
+        "paper": "Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift",
+        "check": "supported"
+      },
+      {
+        "ref": 4,
+        "verdict": "not_found",
+        "quote": false,
+        "repair": "replace",
+        "paper": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+        "check": "supported"
+      }
+    ],
+    "calls": 11,
+    "seconds": 13,
+    "openalex_credits": 30,
+    "list_price_estimate_cny": 0.016
+  },
+  "rows_sha256": "7f867cbdadcf6566d68e6459310ab8278a9bfc884854bb4963e91976d307c9eb"
+}
