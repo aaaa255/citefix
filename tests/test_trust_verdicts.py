@@ -181,7 +181,8 @@ class RewriteScopeTest(unittest.TestCase):
                 "decision": REPLACE, "paper_id": "P2", "quote": supporting})}}]},
         ])
 
-        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None, suggested_for=None):
+        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None, suggested_for=None,
+                  context=None):
             if original_claim:
                 return SupportResult(SUPPORTED, drifted, True, "It is about ageing, not estimation.", False)
             return SupportResult(SUPPORTED, supporting, True, "", True)
@@ -253,7 +254,8 @@ class ReplacementSubjectTest(unittest.TestCase):
         ])
         asked = []
 
-        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None, suggested_for=None):
+        def judge(claim, title, abstract, year=None, model=None, *, original_claim=None, suggested_for=None,
+                  context=None):
             asked.append(suggested_for)
             return SupportResult(PARTIAL, "", True, "It tags names in text.", title == "Estimating battery charge")
 

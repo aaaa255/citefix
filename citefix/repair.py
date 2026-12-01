@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -41,7 +42,7 @@ Rules:
 - You may only suggest a paper that search_papers returned, by its id (P1, P2, ...), or the paper already cited, whose id is C when an index has it.
 - Prefer the paper that introduced the method or first reported the finding over later papers that use it.
 - Back the suggestion with one sentence copied word for word from that paper's abstract.
-- Keep to the sentence's subject: what it studies, in its application or setting. A paper that shares only a method with the sentence is not a source for it. A corrected claim may correct or narrow what the sentence says, who did the work included, but stays on that subject.
+- Keep to the sentence's subject: what it studies, in its application or setting, which the paragraph around it shows when the sentence leaves it out. A paper that shares only a method with the sentence is not a source for it. A corrected claim may correct or narrow what the sentence says, who did the work included, but stays on that subject.
 - If what you find contradicts the claim, or nothing supports it, do not force a citation: submit "revise_claim" with a corrected claim that says no more than one paper's abstract supports, and that paper's id, or "no_support_found". With C the sentence keeps its current citation; with a paper from your searches, that paper replaces it.
 - Finish by calling submit."""
 
@@ -208,9 +209,20 @@ def _years(args: dict) -> sources.Years | None:
     return None
 
 
-def check_submission(args: dict, library: Library, claim: str,
-                     original_sentence: str | None = None) -> tuple[RepairResult | None, str]:
-    """Accept the agent's answer only if it holds up; otherwise say what is wrong with it."""
+# A citation number copied from the paragraph into a corrected claim ("... other tissues [2]."). The page adds the
+# citation itself, so a number left in would send a rewrite that cites another paper back to the old reference.
+# Citation numbers start at 1, which keeps an interval such as [0, 1].
+_CITATION_NUMBER = re.compile(r"\s*\[[1-9]\d{0,2}(?:\s*[,–-]\s*[1-9]\d{0,2})*\]")
+
+
+def _without_citation_numbers(text: str) -> str:
+    return _CITATION_NUMBER.sub("", text).strip()
+
+
+def check_submission(args: dict, library: Library, claim: str, original_sentence: str | None = None,
+                     context: str | None = None) -> tuple[RepairResult | None, str]:
+    """Accept the agent's answer only if it holds up; otherwise say what is wrong with it. context is the paragraph
+    around the sentence, which tells the check what the sentence is about when the sentence does not say."""
     decision = args.get("decision")
     explanation = str(args.get("explanation") or "")
     if decision == NONE_FOUND:
@@ -232,7 +244,7 @@ def check_submission(args: dict, library: Library, claim: str,
     if decision == REPLACE:
         # The check reads the whole sentence, whose setting a claim split from it may leave out.
         verdict = judge_support(claim, paper.title, paper.abstract, paper.year,
-                                suggested_for=original_sentence or claim)
+                                suggested_for=original_sentence or claim, context=context)
         if verdict.verdict not in (SUPPORTED, PARTIAL):
             return None, f"An independent check found that {pid} does not support the claim: {verdict.explanation}"
         if verdict.scope_preserved is not True:
@@ -240,12 +252,13 @@ def check_submission(args: dict, library: Library, claim: str,
                           f"{verdict.explanation} A paper that shares only a method with the sentence is not a "
                           "source for it. Look for one on the sentence's own subject.")
         return RepairResult(REPLACE, paper, quote, explanation, check=verdict.verdict), ""
-    revised = str(args.get("revised_claim") or "").strip()
+    revised = _without_citation_numbers(str(args.get("revised_claim") or ""))
     if not revised:
         return None, "revise_claim needs a revised_claim."
     # The same independent call checks scope and the abstract. Both checks must pass; like any other objection, a
     # rewrite that changes the subject goes back to the agent, which may still find a paper for the original claim.
-    verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim)
+    verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim,
+                            context=context)
     if verdict.scope_preserved is not True:
         return None, ("An independent check found that the rewrite changes the subject of the original sentence: "
                       f"{verdict.explanation} Keep to what the sentence studies, in its application or setting; "
@@ -258,20 +271,23 @@ def check_submission(args: dict, library: Library, claim: str,
                         keeps_citation=pid == CITED), ""
 
 
-def _brief(claim: str, cited: str, cited_paper: Candidate | None, problem: str) -> str:
+def _brief(claim: str, cited: str, cited_paper: Candidate | None, problem: str, context: str | None = None) -> str:
     if cited_paper is None:
         paper = "No index has the cited paper, so the sentence cannot keep its current citation."
     else:
         abstract = cited_paper.abstract[:1500] if cited_paper.abstract else "none available"
         paper = f"The cited paper is C: {cited_paper.title} ({cited_paper.year or 'n.d.'}). Its abstract: {abstract}"
-    return f"Claim: {claim}\nCurrently cited: {cited}\n{paper}\nProblem: {problem}"
+    around = f"Paragraph the sentence comes from: {context}\n" if context else ""
+    return f"Claim: {claim}\n{around}Currently cited: {cited}\n{paper}\nProblem: {problem}"
 
 
 def find_support(claim: str, cited: str, problem: str,
                  on_step: Callable[[Step], None] | None = None,
-                 cited_paper: Candidate | None = None, original_sentence: str | None = None) -> RepairResult:
+                 cited_paper: Candidate | None = None, original_sentence: str | None = None,
+                 context: str | None = None) -> RepairResult:
     """Run the agent. on_step, when given, is called with each step as it happens. cited_paper is the
-    index record of the cited reference, with its abstract, when the reference was found."""
+    index record of the cited reference, with its abstract, when the reference was found. context is the
+    paragraph around the sentence, for the agent and the checks to tell what the sentence is about."""
     library = Library(cited_paper)
     steps: list[Step] = []
     searches = rejections = 0
@@ -282,7 +298,7 @@ def find_support(claim: str, cited: str, problem: str,
             on_step(step)
     messages: list[dict] = [
         {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": _brief(claim, cited, cited_paper, problem)},
+        {"role": "user", "content": _brief(claim, cited, cited_paper, problem, context)},
     ]
     for _ in range(MAX_TURNS):
         message, _finish = llm.chat(messages, model=llm.AGENT_MODEL, tools=TOOLS,
@@ -312,7 +328,7 @@ def find_support(claim: str, cited: str, problem: str,
                     record(Step("search", query, len(results), errors))
                     reply = {"results": results, **({"errors": errors} if errors else {})}
             elif name == "submit":
-                outcome, objection = check_submission(args, library, claim, original_sentence)
+                outcome, objection = check_submission(args, library, claim, original_sentence, context)
                 if outcome is not None:
                     shown = outcome.revised_claim or (outcome.paper.title if outcome.paper else outcome.explanation)
                     record(Step("submit", f"{outcome.decision}: {shown}"))

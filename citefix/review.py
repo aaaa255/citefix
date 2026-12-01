@@ -348,7 +348,32 @@ def paper_info(cand: Candidate | None) -> dict | None:
 
 # --- the check ---------------------------------------------------------------------------------
 
-def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repair: bool, emit: Emit) -> ClaimCheck:
+_PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+CONTEXT_CHARS = 1500  # of the paragraph around a sentence, given to the agent and its checks
+
+
+def _around(body: str, sentence: str, limit: int = CONTEXT_CHARS) -> str:
+    """The paragraph a sentence stands in, which says what the sentence is about when the sentence leaves it out
+    (a battery paragraph whose sentence speaks only of "temperature and ageing"). A long paragraph keeps the
+    sentence and the text before it, where a paragraph usually sets its topic. Empty when it adds nothing."""
+    if not sentence:
+        return ""
+    start = body.find(sentence)
+    if start < 0:
+        return ""
+    end = start + len(sentence)
+    first = max((m.end() for m in _PARAGRAPH_BREAK.finditer(body, 0, start)), default=0)
+    last = next((m.start() for m in _PARAGRAPH_BREAK.finditer(body, end)), len(body))
+    stop = min(last, end + 200)
+    begin = min(start, max(first, stop - limit))
+    text = " ".join(body[begin:stop].split())
+    if text == " ".join(sentence.split()):
+        return ""
+    return ("…" if begin > first else "") + text + ("…" if stop < last else "")
+
+
+def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repair: bool, emit: Emit,
+                 context: str = "") -> ClaimCheck:
     key = {"index": index, "ref": number}
     result = ClaimCheck(cite["sentence"], cite["claim"], number, ref.reference, ref.verdict)
     try:
@@ -396,7 +421,7 @@ def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repa
             if ref.can_judge:
                 cited_paper = dataclasses.replace(ref.match.cand, abstract=ref.abstract)
             fix = find_support(cite["claim"], ref.reference, problem, cited_paper=cited_paper,
-                               original_sentence=cite["sentence"], on_step=lambda step: emit(
+                               original_sentence=cite["sentence"], context=context or None, on_step=lambda step: emit(
                 "agent_step", {**key, "action": step.action, "detail": step.detail, "results": step.results,
                                "errors": step.errors}))
             result.repair = fix
@@ -463,5 +488,6 @@ def review_passage(text: str, repair: bool = True, emit: Emit | None = None,
         emit("notice", {"text": notice})
     with ThreadPoolExecutor(max_workers=4) as pool:
         claims = list(pool.map(
-            lambda p: _check_claim(p[0], p[1], p[2], existence[p[2] - 1], repair, emit), pairs))
+            lambda p: _check_claim(p[0], p[1], p[2], existence[p[2] - 1], repair, emit,
+                                   _around(body, p[1]["sentence"])), pairs))
     return Review(existence, claims, notices)

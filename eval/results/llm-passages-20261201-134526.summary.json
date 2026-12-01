@@ -1,0 +1,111 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "base": "main at cb7a0eb (pull request #19 merged)",
+    "change": "this commit; the run had the paragraph change but not yet the removal of citation numbers from corrected claims, which was replayed on the recorded rewrites instead",
+    "tree": "88e5f65f5d9d0447e4b3927f7fe0b2ec16fbe58c",
+    "labels_sha256": "527aad3a4e37dd2d04c2f286c856ec289a23bfddfb180225b3b4cc5fb03db490"
+  },
+  "offline_tests_passed": 224,
+  "elapsed_seconds": 101,
+  "references": {
+    "right": 20,
+    "total": 20
+  },
+  "citations_found": "20/20",
+  "this_run": {
+    "judged": 18,
+    "within_label": 14,
+    "repairs": 19,
+    "decisions": {
+      "revise_claim": 18,
+      "no_support_found": 1
+    },
+    "checks": {
+      "supported": 18
+    },
+    "rewrites_keeping_original_citation": 8,
+    "rewrites": 18,
+    "searches": 48,
+    "answers_sent_back": 8,
+    "sent_back_for_the_subject": 1
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 100,
+    "input_tokens": 304427,
+    "cached_input_tokens": 186490,
+    "output_tokens": 59296,
+    "list_price_estimate_cny": 0.3589,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 9999,
+    "credits_after_this_run_and_one_check": 9538,
+    "evaluation_credits": 460
+  },
+  "compared_with": {
+    "file": "eval/results/llm-passages-20261130-161310.jsonl",
+    "note": "the day before, with pull request #19 and without this change",
+    "judged": 18,
+    "within_label": 14,
+    "repairs": 19,
+    "decisions": {
+      "revise_claim": 12,
+      "no_support_found": 1,
+      "replace": 6
+    },
+    "checks": {
+      "supported": 17,
+      "partially_supported": 1
+    },
+    "rewrites_keeping_original_citation": 6,
+    "rewrites": 12,
+    "searches": 53,
+    "answers_sent_back": 4,
+    "sent_back_for_the_subject": 2,
+    "calls": 98,
+    "elapsed_seconds": 156,
+    "list_price_estimate_cny": 0.4126
+  },
+  "read_by": "Claude (AI)",
+  "suggestions_on_another_application": [],
+  "sentences_that_do_not_name_their_application": [
+    {
+      "passage": "s2p02",
+      "ref": 4,
+      "before": "Aero-Engine Remaining Useful Life Prediction Based on CNN-BiLSTM Bidirectional Temporal Modeling (2026), accepted",
+      "now": "Fusion and Hybrid CNN-BiLSTM Models for Battery State-of-Charge Estimation (2026)"
+    },
+    {
+      "passage": "s2p02",
+      "ref": 2,
+      "earlier": "a battery state-of-charge rewrite rejected because the sentence never says battery (run of November 30, 14:40)",
+      "now": "the same kind of rewrite accepted, citing a CNN-GRU state-of-charge paper"
+    }
+  ],
+  "subject_objections": [
+    {
+      "passage": "s2p01",
+      "ref": 2,
+      "right": false,
+      "note": "a rewrite about Kearnes et al.'s own abstract; the next one, also keeping the citation, was accepted"
+    }
+  ],
+  "attribution_objections": 3,
+  "attribution_note": "rewrites naming authors (as the paragraph does) that the check could not find in the abstract; the agent then dropped the names",
+  "no_suggestion": [
+    {
+      "passage": "s2p03",
+      "ref": 1,
+      "note": "three quotes not found in the abstract of the paper the agent chose"
+    }
+  ],
+  "rewrites_with_citation_numbers": 0,
+  "rows_sha256": "47fb09b0aa04970e1a686f2d1e0aca788bbc2b76f05d3c6908da7bccbacc006b"
+}
