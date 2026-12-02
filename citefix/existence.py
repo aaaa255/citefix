@@ -90,7 +90,25 @@ def author_matches(surname: str, names: list[str]) -> bool:
     if _CJK.fullmatch(surname):
         return any(sorted(name.replace(" ", "")) == sorted(surname) for name in names)
     wanted = normalize(surname).split()
-    return bool(wanted) and any(wanted[-1] in normalize(name).split() for name in names)
+    if not wanted:
+        return False
+    words = [word for name in names for word in normalize(name).split()]
+    # A long surname one letter off is the same person misspelt, more often by the index than by the reference
+    # (Crossref has "Mihály Hujtera" for Hujter). Short ones differ by one letter too often (Zhang, Zhong).
+    return wanted[-1] in words or (len(wanted[-1]) >= 6 and any(len(word) >= 6 and _one_letter_off(wanted[-1], word)
+                                                                for word in words))
+
+
+def _one_letter_off(a: str, b: str) -> bool:
+    """a and b differ by one letter added, dropped or changed."""
+    if len(a) > len(b):
+        a, b = b, a
+    if len(b) - len(a) > 1 or a == b:
+        return False
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x != y:
+            return a[i + 1:] == b[i + 1:] if len(a) == len(b) else a[i:] == b[i + 1:]
+    return True  # b is a with one more letter at the end
 
 
 def _cut_short(ref: ParsedRef, cand: Candidate) -> bool:
@@ -288,12 +306,27 @@ def _identifiers(doi: str | None, arxiv_id: str | None) -> set[str]:
     return found
 
 
+# IEEE's DOIs carry the year the paper went online, as early access ("10.1109/tdsc.2018.2876831"), while Crossref
+# gives only the year of the printed issue, often two years later (2020), and references cite either.
+_IEEE_DOI_YEAR = re.compile(r"10\.1109/[a-z0-9-]+\.((?:19|20)\d\d)\.\d+")
+
+
+def _online_year(cand: Candidate) -> int | None:
+    """The year a paper went online, when the record names only a later one."""
+    match = _IEEE_DOI_YEAR.fullmatch((cand.doi or "").lower())
+    year = int(match[1]) if match else None
+    return year if year is not None and cand.year is not None and year < cand.year else None
+
+
 def score(ref: ParsedRef, cand: Candidate, named: bool = False) -> Scored:
     """named: the record came from looking up an identifier the reference gives (its DOI, arXiv id or PubMed id),
     so the reference names it, even when the index filed it under its published version's DOI."""
     # A year off by one, or cited up to two years after the record's: journals put papers online a year or two
-    # before the printed issue that references give. A year before the record's cannot be that.
-    year_ok = None if ref.year is None or cand.year is None else -1 <= ref.year - cand.year <= 2
+    # before the printed issue that references give. A year before the record's cannot be that, unless the record
+    # gives only the printed issue's year and the paper was online before it (see _online_year).
+    online = _online_year(cand)
+    year_ok = None if ref.year is None or cand.year is None else (
+        -1 <= ref.year - cand.year <= 2 or (online is not None and online <= ref.year < cand.year))
     author_ok = None
     if ref.first_author and cand.authors:
         author_ok = author_matches(ref.first_author, cand.authors[:3])
