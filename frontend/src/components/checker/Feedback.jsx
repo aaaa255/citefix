@@ -5,11 +5,11 @@ import { useI18n } from '../../lib/i18n.jsx';
 
 const RATINGS = [1, 2, 3, 4, 5];
 
-/* "How did citefix do?", in the menu: how many notes were marked, a rating and a comment for the latest check.
+/* "How did citefix do?", in the menu: how many notes were marked, a rating, a comment and the tester's name for the latest check.
    Nothing is sent until the tester presses the button. Keyed by the check, so a new check starts with an empty form. */
 export default function Feedback({ check }) {
   const { t } = useI18n();
-  const { dispatch, tester } = useCheck();
+  const { dispatch, tester, setTester } = useCheck();
   const [rating, setRating] = useState(null);
   const [comment, setComment] = useState('');
   const [line, setLine] = useState({ key: '', tone: '' });
@@ -74,6 +74,11 @@ export default function Feedback({ check }) {
       </fieldset>
       <label className="field-label" htmlFor="fb-comment">{t('fb.comment')}</label>
       <textarea id="fb-comment" className="field" rows={3} maxLength={4000} value={comment} onChange={(e) => setComment(e.target.value)} />
+      {/* The same name as in Settings: testers look for it here, next to the rating they sign. */}
+      <label className="field-label" htmlFor="fb-name">
+        {t('settings.name')} <span className="font-normal text-ink-3">{t('settings.optional')}</span>
+      </label>
+      <input id="fb-name" className="field" type="text" maxLength={60} autoComplete="nickname" value={tester} onChange={(e) => setTester(e.target.value)} />
       <p className="feedback-fine">{t('fb.fine')}</p>
       <div className="feedback-actions">
         <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={sending || (sent && !changed)}>{label}</button>
@@ -81,7 +86,6 @@ export default function Feedback({ check }) {
           {state.key ? t(state.key) : state.text}
         </span>
       </div>
-      <p className="feedback-fine">{tester.trim() ? t('fb.signed', { name: tester.trim() }) : t('fb.unsigned')}</p>
     </section>
   );
 }
