@@ -20,7 +20,7 @@ from .existence import NOT_FOUND, SAME_PAPER, ExistenceResult, check_reference
 from .repair import RepairResult, find_support
 from .sources import Candidate
 from .support import SUPPORTED, SupportResult, judge_support
-from .textutil import join_wrapped, parse_reference
+from .textutil import join_wrapped, normalize, parse_reference
 
 Emit = Callable[[str, dict], None]
 
@@ -305,12 +305,35 @@ def short_cite(authors: list[str], year: int | None) -> str:
     return f"({lead}, {year})" if year else f"({lead})"
 
 
+_VENUE_FILLER = {"the", "proceedings", "print", "online"}
+
+
+def _venue_key(name: str) -> list[str]:
+    return [word for word in normalize(name).split() if word not in _VENUE_FILLER]
+
+
+def _venue_name(venue: str) -> str:
+    """The venue's name, once. OpenAlex sometimes joins two forms of one name with "/" or " - " ("Journal of sport
+    and health science/Journal of Sport and Health Science"); of the two, the one with fewer words, then the one
+    with more capitals, stays. A slash inside a name ("IEEE/ACM Transactions on Networking") is kept."""
+    for sep in ("/", " - "):
+        at = venue.find(sep)
+        while at != -1:
+            left, right = venue[:at].strip(), venue[at + len(sep):].strip()
+            key = _venue_key(left)
+            if len(key) >= 2 and key == _venue_key(right):
+                best = min((left, right), key=lambda s: (len(normalize(s).split()), -sum(c.isupper() for c in s)))
+                return _venue_name(best)
+            at = venue.find(sep, at + 1)
+    return venue
+
+
 def _published_in(cand: Candidate) -> str | None:
     """Where the paper appeared, with volume, issue and pages when the index has them:
     "Journal of Machine Learning Research, 15(1), 1929–1958." or "In <proceedings> (pp. 4171–4186)."."""
     if not cand.venue:
         return None
-    venue = cand.venue.rstrip(".")
+    venue = _venue_name(cand.venue).rstrip(".")
     if cand.venue_type == "conference":  # a proceedings "volume" is often just the year, so leave it out
         pages = f" ({'pp.' if '–' in cand.pages else 'p.'} {cand.pages})" if cand.pages else ""
         return f"In {venue}{pages}."
@@ -319,8 +342,12 @@ def _published_in(cand: Candidate) -> str | None:
 
 
 def apa_reference(cand: Candidate) -> str:
-    people = [f"{_surname(a)}, {_initials(a)}".rstrip(", ") for a in cand.authors[:20] if a.strip()]
-    if len(people) > 1:
+    """The paper as an APA 7 reference. Up to 20 authors are all listed; with more, the first 19, ". . ." and the
+    last, as APA asks."""
+    people = [f"{_surname(a)}, {_initials(a)}".rstrip(", ") for a in cand.authors if a.strip()]
+    if len(people) > 20:
+        authors = ", ".join(people[:19]) + ", . . . " + people[-1]
+    elif len(people) > 1:
         authors = ", ".join(people[:-1]) + ", & " + people[-1]
     else:
         authors = people[0] if people else "Unknown author"
