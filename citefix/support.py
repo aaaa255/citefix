@@ -34,8 +34,10 @@ Answer in json, for example:
 
 
 REWRITE_SYSTEM = """You check a corrected claim that is to replace a sentence in a manuscript.
-You are given the original sentence, the corrected claim, and the title and abstract of the paper the corrected claim
-would cite. Judge only from the abstract. Do not use anything you remember about the paper.
+You are given the original sentence, the corrected claim, and the title, authors and abstract of the paper the corrected
+claim would cite. Judge only from the abstract, and from the authors for who did the work: the corrected claim may name
+them, for example as "Lee et al.", but naming anyone else is not supported. Do not use anything you remember about the
+paper.
 When you are also given the paragraph the sentence comes from, use it only to tell what the sentence is about, such as
 an application the sentence itself does not name. It is not evidence for the claim.
 
@@ -106,14 +108,22 @@ def quote_in(quote: str, text: str) -> bool:
     return bool(copied) and f" {copied} " in f" {words(text)} "
 
 
+def _names(authors: list[str], shown: int = 8) -> str:
+    more = len(authors) - shown
+    return ", ".join(authors[:shown]) + (f" and {more} more" if more > 0 else "")
+
+
 def judge_support(claim: str, title: str, abstract: str, year: int | None = None,
                   model: str | None = None, *, original_claim: str | None = None,
-                  suggested_for: str | None = None, context: str | None = None) -> SupportResult:
+                  suggested_for: str | None = None, context: str | None = None,
+                  authors: list[str] | None = None) -> SupportResult:
     """model overrides CITEFIX_JUDGE_MODEL, for comparing judges. original_claim is the sentence that a corrected
     claim is to replace; suggested_for, the sentence in which a suggested paper is to replace the citation. Either
     one also asks whether the corrected claim, or the suggested paper, keeps to that sentence's subject, and the
     answer is scope_preserved. context, the paragraph around that sentence, shows what it is about when the sentence
-    does not say; a plain judgment of the claim does not use it."""
+    does not say; a plain judgment of the claim does not use it. authors, the paper's authors from its index record,
+    let the check of a corrected claim confirm the names it gives ("Lee et al. showed ..."); an abstract does not
+    name its authors."""
     paper = f"{title} ({year})" if year else title
     paragraph = f"Paragraph the sentence comes from: {context}\n" if context else ""
     if suggested_for:
@@ -122,8 +132,9 @@ def judge_support(claim: str, title: str, abstract: str, year: int | None = None
                    f"Suggested paper: {paper}\nAbstract: {abstract}")
     elif original_claim:
         system, subject = REWRITE_SYSTEM, "scope_preserved"
+        named = f"Authors: {_names(authors)}\n" if authors else ""
         passage = (f"{paragraph}Original sentence: {original_claim}\nCorrected claim: {claim}\n\n"
-                   f"Cited paper: {paper}\nAbstract: {abstract}")
+                   f"Cited paper: {paper}\n{named}Abstract: {abstract}")
     else:
         system, subject = SYSTEM, None
         passage = f"Claim: {claim}\n\nCited paper: {paper}\nAbstract: {abstract}"

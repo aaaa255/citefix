@@ -1,0 +1,85 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)"
+  ],
+  "dataset": "eval/data/llm_passages.json",
+  "git": {
+    "base": "main at 590688e (pull request #20 merged)",
+    "change": "this commit",
+    "tree": "5acc8a364942c9e6e2752709b165203632ee5487",
+    "labels_sha256": "d464402f9a7b0f83895a8aa5524aa63fc0d053ee167aa5b76e9a7f8c2a124c6c"
+  },
+  "offline_tests_passed": 230,
+  "elapsed_seconds": 116,
+  "references": {
+    "right": 30,
+    "total": 30
+  },
+  "citations_found": "30/30",
+  "this_run": {
+    "judged": 29,
+    "within_label": 28,
+    "repairs": 25,
+    "decisions": {
+      "revise_claim": 23,
+      "replace": 2
+    },
+    "checks": {
+      "supported": 23,
+      "partially_supported": 2
+    },
+    "rewrites_keeping_original_citation": 16,
+    "rewrites": 23,
+    "searches": 49,
+    "answers_sent_back": 4,
+    "sent_back_for_the_subject": 0
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 122,
+    "input_tokens": 301154,
+    "cached_input_tokens": 171129,
+    "output_tokens": 72050,
+    "list_price_estimate_cny": 0.4216,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 9568,
+    "credits_after_this_run_and_one_check": 9097,
+    "evaluation_credits": 470
+  },
+  "compared_with": {
+    "file": "eval/results/llm-passages-20261201-134722.jsonl",
+    "note": "the day before, with pull request #20 and without this change",
+    "judged": 29,
+    "within_label": 28,
+    "repairs": 26,
+    "decisions": {
+      "revise_claim": 22,
+      "replace": 4
+    },
+    "checks": {
+      "supported": 23,
+      "partially_supported": 3
+    },
+    "rewrites_keeping_original_citation": 16,
+    "rewrites": 22,
+    "searches": 43,
+    "answers_sent_back": 0,
+    "sent_back_for_the_subject": 0,
+    "calls": 111,
+    "elapsed_seconds": 113,
+    "list_price_estimate_cny": 0.3873
+  },
+  "read_by": "Claude (AI)",
+  "sent_back_for_author_names": {
+    "before": 0,
+    "now": 0
+  },
+  "accepted_rewrites_naming_authors": 4,
+  "named_authors_match_the_paper": "4 of 4 (first author, from the index record)",
+  "sent_back_note": "4 answers sent back, all for content the abstract does not state",
+  "suggestions_on_another_application": [],
+  "rows_sha256": "8b618a23cc057560a4a225418e29d2526c580dcb3eedd89ba90852411a32aea7"
+}

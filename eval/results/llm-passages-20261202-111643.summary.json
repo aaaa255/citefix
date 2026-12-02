@@ -1,0 +1,100 @@
+{
+  "run_by": "Claude (AI)",
+  "labels_by": [
+    "Claude (AI)",
+    "Codex (AI)"
+  ],
+  "dataset": "eval/data/llm_passages_2.json",
+  "git": {
+    "base": "main at 590688e (pull request #20 merged)",
+    "change": "this commit",
+    "tree": "5acc8a364942c9e6e2752709b165203632ee5487",
+    "labels_sha256": "527aad3a4e37dd2d04c2f286c856ec289a23bfddfb180225b3b4cc5fb03db490"
+  },
+  "offline_tests_passed": 230,
+  "elapsed_seconds": 106,
+  "references": {
+    "right": 20,
+    "total": 20
+  },
+  "citations_found": "20/20",
+  "this_run": {
+    "judged": 18,
+    "within_label": 13,
+    "repairs": 20,
+    "decisions": {
+      "revise_claim": 18,
+      "replace": 2
+    },
+    "checks": {
+      "supported": 19,
+      "partially_supported": 1
+    },
+    "rewrites_keeping_original_citation": 11,
+    "rewrites": 18,
+    "searches": 40,
+    "answers_sent_back": 4,
+    "sent_back_for_the_subject": 1
+  },
+  "deepseek": {
+    "model": "deepseek-flash",
+    "calls": 93,
+    "input_tokens": 242259,
+    "cached_input_tokens": 142969,
+    "output_tokens": 56497,
+    "list_price_estimate_cny": 0.3281,
+    "list_price_basis": "same as eval/results/llm-passages-20261129-174059.summary.json"
+  },
+  "openalex": {
+    "credits_before": 9919,
+    "credits_after_this_run_and_one_check": 9568,
+    "evaluation_credits": 350
+  },
+  "compared_with": {
+    "file": "eval/results/llm-passages-20261201-134526.jsonl",
+    "note": "the day before, with pull request #20 and without this change",
+    "judged": 18,
+    "within_label": 14,
+    "repairs": 19,
+    "decisions": {
+      "revise_claim": 18,
+      "no_support_found": 1
+    },
+    "checks": {
+      "supported": 18
+    },
+    "rewrites_keeping_original_citation": 8,
+    "rewrites": 18,
+    "searches": 48,
+    "answers_sent_back": 8,
+    "sent_back_for_the_subject": 1,
+    "calls": 100,
+    "elapsed_seconds": 101,
+    "list_price_estimate_cny": 0.3589
+  },
+  "read_by": "Claude (AI)",
+  "sent_back_for_author_names": {
+    "before": 3,
+    "now": 0
+  },
+  "accepted_rewrites_naming_authors": 7,
+  "named_authors_match_the_paper": "7 of 7 (first author, from the index record)",
+  "examples": [
+    {
+      "passage": "s2p02",
+      "ref": 1,
+      "rewrite": "Early work by Chemali et al. demonstrated that deep feedforward neural networks could map battery measurements directly to state of charge, without relying on model-based estimation.",
+      "keeps_citation": true
+    }
+  ],
+  "subject_objections": [
+    {
+      "passage": "s2p01",
+      "ref": 5,
+      "right": false,
+      "note": "DiffPool rejected as general graph classification for a sentence on molecular graphs; the agent then found a hierarchical message-passing paper on molecular graphs"
+    }
+  ],
+  "suggestions_on_another_application": [],
+  "rows_sha256": "a1da1cd85761cc4a1e8a5319b8e8a61dbda87e9e0c67c689a1f9bcb3dc836269"
+}

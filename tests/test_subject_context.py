@@ -8,7 +8,7 @@ from citefix.repair import (CITED, NONE_FOUND, REVISE, Library, RepairResult, _b
                             check_submission)
 from citefix.review import CONTEXT_CHARS, _around, review_passage
 from citefix.sources import Candidate
-from citefix.support import PARTIAL, SUPPORTED, SupportResult, judge_support
+from citefix.support import PARTIAL, REWRITE_SYSTEM, SUPPORTED, SupportResult, judge_support
 from citefix.textutil import parse_reference
 
 BATTERY = "Battery packs age quickly in hot climates, and their charge is hard to estimate."
@@ -94,6 +94,44 @@ class CitationNumberTest(unittest.TestCase):
             result, _ = check_submission(args, library, "Fish ingest microplastics.", "Fish eat plastics [2].")
         self.assertEqual(result.revised_claim, "Fish ingest microplastics, which reach their tissues.")
         self.assertEqual(judge.call_args.args[0], "Fish ingest microplastics, which reach their tissues.")
+
+
+class AuthorsTest(unittest.TestCase):
+    """A literature review names authors ("Kearnes et al. showed ..."), and an abstract does not, so the check of a
+    corrected claim gets the paper's authors from its index record."""
+
+    answer = {"verdict": SUPPORTED, "same_subject": True, "scope_preserved": True, "quote": ""}
+
+    def test_only_the_rewrite_check_gets_the_authors(self):
+        claim = "Kearnes et al. introduced molecular graph convolutions."
+        for kwargs, given in (({"original_claim": SENTENCE}, True), ({"suggested_for": SENTENCE}, False), ({}, False)):
+            with self.subTest(mode=sorted(kwargs)), \
+                    patch("citefix.support.llm.ask_json", return_value=self.answer) as judge:
+                judge_support(claim, "A title", "An abstract.", 2016, authors=["Steven Kearnes", "Kevin McCloskey"],
+                              **kwargs)
+                self.assertEqual("Authors: Steven Kearnes, Kevin McCloskey\n" in judge.call_args.args[1], given)
+
+    def test_a_long_author_list_is_shortened(self):
+        with patch("citefix.support.llm.ask_json", return_value=self.answer) as judge:
+            judge_support("A claim.", "A title", "An abstract.", 2020, original_claim=SENTENCE,
+                          authors=[f"Author {i}" for i in range(1, 13)])
+        self.assertIn("Authors: Author 1, Author 2, Author 3, Author 4, Author 5, Author 6, Author 7, Author 8 "
+                      "and 4 more\n", judge.call_args.args[1])
+
+    def test_the_rewrite_check_gets_the_papers_authors(self):
+        abstract = ("Fish in rivers ingest microplastics, and the particles reach their tissues. We sampled many "
+                    "rivers over two years and describe the fibres and fragments that we found in the fish.")
+        library = Library(Candidate("crossref", "Microplastics in river fish", 2021, ["Ann Lee", "Bo Kim"],
+                                    abstract=abstract))
+        args = {"decision": REVISE, "paper_id": CITED, "quote": abstract.split(". ")[0] + ".",
+                "revised_claim": "Lee et al. found that fish ingest microplastics."}
+        with patch("citefix.repair.judge_support", return_value=SupportResult(SUPPORTED, "", True, "", True)) as judge:
+            result, _ = check_submission(args, library, "Fish ingest microplastics.", "Fish eat plastics [2].")
+        self.assertEqual(judge.call_args.kwargs["authors"], ["Ann Lee", "Bo Kim"])
+        self.assertEqual(result.revised_claim, "Lee et al. found that fish ingest microplastics.")
+
+    def test_the_rewrite_check_is_told_that_other_names_are_not_supported(self):
+        self.assertIn("naming anyone else is not supported", REWRITE_SYSTEM)
 
 
 if __name__ == "__main__":
