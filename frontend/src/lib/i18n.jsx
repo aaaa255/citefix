@@ -121,7 +121,7 @@ const en = {
   'menu.close': 'Close',
   'about.how': 'How it works',
   'about.step1': 'Does the paper exist?',
-  'about.step1.body': 'Looked up in OpenAlex, Crossref and arXiv, and by its DOI. Never taken from a model’s memory.',
+  'about.step1.body': 'Looked up in OpenAlex, Crossref and arXiv, books also in Open Library, and by its DOI. Never taken from a model’s memory.',
   'about.step2': 'Does it support the sentence?',
   'about.step2.body': 'A “supported” verdict has to quote the abstract, and the quote is checked against it.',
   'about.step3': 'If not, which paper does?',
@@ -159,7 +159,7 @@ const en = {
   'settings.nameHint': 'Sent only with your feedback.',
   'settings.note': 'Explanations from the model and quotes from abstracts stay in their original language.',
   'footer.for': 'for the Silicon Valley Buildathon 2026',
-  'footer.sources': 'Records from OpenAlex, Crossref and arXiv, abstracts also from PubMed and OpenAIRE. Judgments by DeepSeek.',
+  'footer.sources': 'Records from OpenAlex, Crossref and arXiv, books from Open Library, abstracts also from PubMed and OpenAIRE. Judgments by DeepSeek.',
 };
 
 const zh = {
@@ -272,7 +272,7 @@ const zh = {
   'menu.close': '关闭',
   'about.how': '工作原理',
   'about.step1': '论文存在吗？',
-  'about.step1.body': '在 OpenAlex、Crossref 和 arXiv 中查找，有 DOI 时也按 DOI 查。从不依赖模型的记忆。',
+  'about.step1.body': '在 OpenAlex、Crossref 和 arXiv 中查找，图书也在 Open Library 中查找，有 DOI 时也按 DOI 查。从不依赖模型的记忆。',
   'about.step2': '它支持这句话吗？',
   'about.step2.body': '判定“支持”时必须引用摘要原句，并且会核对这句引文确实出现在摘要里。',
   'about.step3': '如果不支持，哪篇论文支持？',
@@ -310,7 +310,7 @@ const zh = {
   'settings.nameHint': '只在发送反馈时一起发送。',
   'settings.note': '模型给出的解释和摘要中的引文保留原文语言。',
   'footer.for': '参加 Silicon Valley Buildathon 2026 的作品',
-  'footer.sources': '文献记录来自 OpenAlex、Crossref 和 arXiv，部分摘要来自 PubMed 和 OpenAIRE，判断由 DeepSeek 完成。',
+  'footer.sources': '文献记录来自 OpenAlex、Crossref 和 arXiv，图书记录来自 Open Library，部分摘要来自 PubMed 和 OpenAIRE，判断由 DeepSeek 完成。',
 };
 
 const es = {
@@ -426,7 +426,7 @@ const es = {
   'menu.close': 'Cerrar',
   'about.how': 'Cómo funciona',
   'about.step1': '¿Existe el artículo?',
-  'about.step1.body': 'Se busca en OpenAlex, Crossref y arXiv, y por su DOI. Nunca se toma de la memoria de un modelo.',
+  'about.step1.body': 'Se busca en OpenAlex, Crossref y arXiv, los libros también en Open Library, y por su DOI. Nunca se toma de la memoria de un modelo.',
   'about.step2': '¿Respalda la frase?',
   'about.step2.body': 'Un veredicto de “respaldada” debe citar el resumen, y se comprueba que la cita esté en él.',
   'about.step3': 'Si no, ¿qué artículo la respalda?',
@@ -464,7 +464,7 @@ const es = {
   'settings.nameHint': 'Solo se envía con tus comentarios.',
   'settings.note': 'Las explicaciones del modelo y las citas de los resúmenes se mantienen en su idioma original.',
   'footer.for': 'para el Silicon Valley Buildathon 2026',
-  'footer.sources': 'Registros de OpenAlex, Crossref y arXiv, y resúmenes también de PubMed y OpenAIRE. Valoraciones de DeepSeek.',
+  'footer.sources': 'Registros de OpenAlex, Crossref y arXiv, libros de Open Library, y resúmenes también de PubMed y OpenAIRE. Valoraciones de DeepSeek.',
 };
 
 const DICTS = { en, zh, es };

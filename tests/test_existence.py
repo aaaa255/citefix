@@ -349,6 +349,37 @@ class FieldsTest(unittest.TestCase):
         early = Candidate("openalex", online.title, 2019, ["Rachel Ivy Clarke"])  # cited before it came out
         self.assertEqual(decide(ref, [score(ref, early)])[0], SUSPICIOUS)
 
+    def test_ieee_early_access_year_before_the_printed_issue(self):
+        # Crossref gives only the printed issue's year (2020); the DOI carries the year it went online (2018).
+        ref = parse_reference("Liu X., Yang G., Mu Y. et al. Multi-user verifiable searchable symmetric encryption "
+                              "for cloud storage // IEEE Transactions on Dependable and Secure Computing. 2018. "
+                              "Vol. 17(6). P. 1322–1332.")
+        title = "Multi-User Verifiable Searchable Symmetric Encryption for Cloud Storage"
+        printed = Candidate("crossref", title, 2020, ["Xueqiao Liu", "Guomin Yang", "Yi Mu"],
+                            doi="10.1109/tdsc.2018.2876831")
+        self.assertEqual(decide(ref, [score(ref, printed)])[0], VERIFIED)
+        for doi in ("10.1016/j.example.2018.04.001",  # another publisher's DOI says nothing of the year
+                    "10.1109/tdsc.2019.2876831"):  # online after the cited year
+            with self.subTest(doi=doi):
+                other = dataclasses.replace(printed, doi=doi)
+                self.assertEqual(decide(ref, [score(ref, other)])[0], SUSPICIOUS)
+
+    def test_a_long_surname_misspelt_by_one_letter_is_the_same_author(self):
+        ref = parse_reference("Mihály Hujter and Zsolt Tuza, The number of maximal independent sets in triangle-free "
+                              "graphs, SIAM J. Discr. Math. 6 (1993), 284–288.")
+        record = Candidate("crossref", "The Number of Maximal Independent Sets in Triangle-Free Graphs", 1993,
+                           ["Mihály Hujtera", "Zsolt Tuza"], doi="10.1137/0406022")
+        self.assertTrue(score(ref, record).author_ok)
+        self.assertEqual(decide(ref, [score(ref, record)])[0], VERIFIED)
+
+    def test_short_surnames_and_two_letters_off_still_differ(self):
+        from citefix.existence import author_matches
+        self.assertTrue(author_matches("Hujter", ["Mihály Hujtera"]))
+        self.assertTrue(author_matches("Schmidt", ["Anna Schmitt"]))  # one letter changed
+        self.assertFalse(author_matches("Zhang", ["Wei Zhong"]))  # five letters: too short to forgive
+        self.assertFalse(author_matches("Hujter", ["Mihály Hujtrax"]))  # two letters off
+        self.assertFalse(author_matches("Hujter", ["Mihály Hujterova"]))  # three letters more
+
     def test_a_record_named_by_a_pubmed_id(self):
         ref = parse_reference("Polack FP, et al. Safety and efficacy. N Engl J Med. 2020;383:2603-15. PMID: 33301246.")
         record = Candidate("openalex", "Safety and Efficacy of the BNT162b2 mRNA Covid-19 Vaccine", 2020,

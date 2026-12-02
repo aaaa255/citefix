@@ -167,6 +167,10 @@ PubMed 之后可以按已确认的 DOI 到 OpenAIRE 补摘要，并核对返回�
 
 文献综述会写出是谁做的工作（「Chemali 等人证明了……」），摘要却不写作者，所以改写复核会退回写对了作者名的改写：12 月 1 日第二组段落里，有 3 条改写因为摘要无法确认作者名被退回。现在复核还会拿到检索记录里的论文作者（最多 8 位），改写写这些作者可以通过，写别人不行。替换论文的复核不给作者，因为原句对要被替换的论文可能写错了作者。Claude（AI）在加了这项改动的 main 上，用线上模型把两组段落各跑了一次（`eval/results/llm-passages-20261202-111643.summary.json` 和 `llm-passages-20261202-111842.summary.json`）。没有改写再因为作者名被退回；被采纳的改写里有 11 条写了作者（两组分别 7 条和 4 条），Claude（AI）对照检索记录逐条核对，写的都是那篇论文的第一作者。其中一条既改正了方法、又保留了作者：「Chemali 等人的早期工作证明，深度前馈神经网络可以把电池测量值直接映射到荷电状态」，而原句写的是长短期记忆网络。保留原引用的改写为 18 条里 11 条、23 条里 16 条（前一天是 18 条里 8 条、22 条里 16 条）。成本大致不变：模型调用 93 次和 122 次（之前 100 次和 111 次），按标价每次约 0.33 元和 0.42 元（之前 0.36 元和 0.39 元），OpenAlex 各用了约 350 和 470 个额度。判断结果分别有 18 处里 13 处、29 处里 28 处在标签范围内。离线单测 230 项通过。
 
+### 先在线发表的年份和登记错的作者名（12 月 2 日）
+
+Claude（AI）用缓存的检索结果离线排查了 11 月 27 日随机抽样里看到的几个第 1 步小问题（没有调用模型，也没花 OpenAlex 额度）。两篇按「先在线发表」年份（2016 年和 2018 年）引用的 IEEE 论文被标成「信息不符」，因为 Crossref 只登记了两年后纸质期号的年份。IEEE 的 DOI 里带着在线发表的年份（10.1109/tdsc.2018.2876831），现在引用年份只要在这个年份和记录年份之间就算对。Crossref 把第一作者 Hujter 登记成了「Mihály Hujtera」，也让一条正确的引用被标成「信息不符」；现在 6 个字母以上的姓差一个字母也算同一人，更短的姓（Zhang 和 Zhong）仍须完全一致。8 个测试集共 1,157 条文献（`python eval/regress.py`）里，只有这 3 条从「信息不符」变成「已核实」，30 条编造的文献仍然全部被识别出来。还没解决的：一条 StatPearls 章节（「Turner Syndrome. In: StatPearls ... 2022」）找不到。PubMed 里有这一章，但 StatPearls 会不断改写章节，现在的版本作者和日期都和被引用的版本不同，要匹配需要专门针对这类持续更新的文献定规则。另外还有存档时把团体作者和姓粘在一起的（「TeamKamath」），以及 Crossref 把一章的年份登记成了这本书第一版年份的。11 月 27 日起用来查图书的 Open Library，现在在网页、经典页面和这里的致谢中都写上了。离线单测 233 项通过。
+
 ### 第 3 步：找替代文献的 agent
 
 测试集 `eval/data/repair_sample.jsonl`：5 条论断引错了论文（正确答案是 ViT、BatchNorm、LoRA、DDPM、CLIP），2 条论断本身就是错的。
@@ -391,5 +395,5 @@ Codex（AI）在草稿 PR #16 和 #17 的组合后端上跑了一次，覆盖 20
 
 ## 致谢与复用
 
-- 数据来自 Crossref、OpenAlex、Semantic Scholar、arXiv 的公开 API，部分摘要来自 PubMed（NCBI E-utilities）和 [OpenAIRE Graph](https://graph.openaire.eu/)。
+- 数据来自 Crossref、OpenAlex、Semantic Scholar、arXiv 的公开 API，图书记录来自 [Open Library](https://openlibrary.org)，部分摘要来自 PubMed（NCBI E-utilities）和 [OpenAIRE Graph](https://graph.openaire.eu/)。
 - 第 2、3 步使用 DeepSeek API（`deepseek-flash`）。
