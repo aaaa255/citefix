@@ -177,7 +177,6 @@ Five classmates each ran one check on the live site (version 834bb03), on passag
 
 - **Marks:** 8 right and 2 wrong.
 - **Ratings:** 4, 3, 3, 3 and 3 out of 5, a mean of 3.2.
-- **Names:** the names saved with their feedback end in "(AI)", left over from a template the developer had copied for them. The developer confirmed that the classmates wrote their own marks and comments. `eval/feedback_report.py` therefore counts this round only with `--ai` or `--all`.
 
 The testers of both notes marked wrong wrote that the verdict was right; what was wrong was the text to copy.
 
