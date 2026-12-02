@@ -391,5 +391,5 @@ Codex（AI）在草稿 PR #16 和 #17 的组合后端上跑了一次，覆盖 20
 
 ## 致谢与复用
 
-- 数据来自 Crossref、OpenAlex、Semantic Scholar、arXiv 的公开 API，部分摘要来自 PubMed（NCBI E-utilities）和 [OpenAIRE Graph](https://graph.openaire.eu/)。
+- 数据来自 Crossref、OpenAlex、Semantic Scholar、arXiv 的公开 API，图书记录来自 [Open Library](https://openlibrary.org)，部分摘要来自 PubMed（NCBI E-utilities）和 [OpenAIRE Graph](https://graph.openaire.eu/)。
 - 第 2、3 步使用 DeepSeek API（`deepseek-flash`）。
