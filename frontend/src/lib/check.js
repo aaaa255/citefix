@@ -140,13 +140,14 @@ export function withCite(text, cite) {
   return stop === -1 ? `${text} ${cite}` : `${text.slice(0, stop)} ${cite}${text.slice(stop)}`;
 }
 
-/* The agent rewrites the claim, which carries no citation numbers; the sentence's own numbers go back in before its last stop. */
+/* The agent rewrites the claim, which carries no citation numbers. This citation's own number goes back in before
+   the last stop, and only that one: the rewrite was checked against its paper alone, so the sentence's other numbers
+   ("[1, 2]" for a rewrite under [2]) would claim support nobody checked. A sentence that cites by author and year
+   gets no number. */
 function withMarkers(text, pair) {
-  const markers = [...pair.sentence.matchAll(MARKER)]
-    .filter((m) => expandRefs(m[1]).some((ref) => pair.refs.includes(ref)))
-    .map((m) => m[0]);
-  const missing = [...new Set(markers)].filter((m) => !text.includes(m));
-  return missing.length ? withCite(text, missing.join(', ')) : text;
+  const numbered = [...pair.sentence.matchAll(MARKER)].some((m) => expandRefs(m[1]).includes(pair.ref));
+  const marker = `[${pair.ref}]`;
+  return numbered && !text.includes(marker) ? withCite(text, marker) : text;
 }
 
 /* The lines under a suggested paper: what the second check found and, for a possible source, why it is only that. */
