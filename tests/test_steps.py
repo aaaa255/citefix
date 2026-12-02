@@ -5,7 +5,7 @@ from unittest import mock
 
 from citefix.existence import NOT_FOUND, ExistenceResult
 from citefix.repair import CITED, NONE_FOUND, REVISE, Library, check_submission, search
-from citefix.review import apa_reference, review_passage, split_passage
+from citefix.review import _venue_name, apa_reference, review_passage, split_passage
 from citefix.textutil import parse_reference
 from citefix.sources import Candidate, _clean_markup, _inverted_to_text, _openalex_work
 from citefix.support import PARTIAL, SUPPORTED, SupportResult, quote_in
@@ -92,6 +92,36 @@ class ApaReferenceTest(unittest.TestCase):
     def test_initials_of_a_name_written_surname_first(self):
         cand = Candidate("openalex", "LoRA", 2021, ["Hu, Edward J.", "Shen, Yelong", "Chang, M.-W."])
         self.assertTrue(apa_reference(cand).startswith("Hu, E. J., Shen, Y., & Chang, M.-W. (2021)."))
+
+    def test_more_than_twenty_authors_gives_the_first_nineteen_and_the_last(self):
+        # GPT-3 has 31 authors; the copied reference used to stop at the twentieth, with no sign of the rest.
+        cand = Candidate("openalex", "Language models are few-shot learners", 2020,
+                         [f"Ann Author{n}" for n in range(1, 32)])
+        first = ", ".join(f"Author{n}, A." for n in range(1, 20))
+        self.assertTrue(apa_reference(cand).startswith(f"{first}, . . . Author31, A. (2020). Language models"))
+
+    def test_twenty_authors_are_all_listed(self):
+        cand = Candidate("openalex", "T", 2020, [f"Ann Author{n}" for n in range(1, 21)])
+        self.assertTrue(apa_reference(cand).startswith(
+            ", ".join(f"Author{n}, A." for n in range(1, 20)) + ", & Author20, A. (2020). T."))
+
+    def test_a_venue_the_index_names_twice_is_named_once(self):
+        cand = Candidate("openalex", "Deep residual learning for image recognition", 2016,
+                         ["Kaiming He"], doi="10.1109/cvpr.2016.90", venue_type="conference", pages="770–778",
+                         venue="IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings"
+                               " - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings")
+        self.assertIn(". In IEEE Computer Society Conference on Computer Vision and Pattern Recognition (pp. 770–778).",
+                      apa_reference(cand))
+        for twice, once in [
+            ("Journal of sport and health science/Journal of Sport and Health Science", "Journal of Sport and Health Science"),
+            ("Computers, materials & continua/Computers, materials & continua (Print)", "Computers, materials & continua"),
+            ("Physical review. B./Physical review. B", "Physical review. B."),
+        ]:
+            self.assertEqual(_venue_name(twice), once)
+        for name in ("IEEE/ACM Transactions on Audio Speech and Language Processing", "Critical Reviews in Oncology/Hematology",
+                     "IEEE/CVF International Conference on Computer Vision (ICCV)", "TU/e Research Portal",
+                     "Proceedings - IEEE International Conference on Robotics and Automation"):
+            self.assertEqual(_venue_name(name), name)
 
 
 class SubmissionTest(unittest.TestCase):
