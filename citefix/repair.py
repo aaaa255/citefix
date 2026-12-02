@@ -257,8 +257,9 @@ def check_submission(args: dict, library: Library, claim: str, original_sentence
         return None, "revise_claim needs a revised_claim."
     # The same independent call checks scope and the abstract. Both checks must pass; like any other objection, a
     # rewrite that changes the subject goes back to the agent, which may still find a paper for the original claim.
+    # The paper's authors let it confirm a rewrite that names them, as a literature review does.
     verdict = judge_support(revised, paper.title, paper.abstract, paper.year, original_claim=original_sentence or claim,
-                            context=context)
+                            context=context, authors=paper.authors)
     if verdict.scope_preserved is not True:
         return None, ("An independent check found that the rewrite changes the subject of the original sentence: "
                       f"{verdict.explanation} Keep to what the sentence studies, in its application or setting; "
