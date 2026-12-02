@@ -51,7 +51,7 @@ For a public deployment (see `render.yaml` and `Dockerfile`), `CITEFIX_PER_IP_PE
 
 ## Tester feedback
 
-After a check, each note asks "Is this right?", and a panel under the notes takes a 1 to 5 rating and a comment. Nothing is sent until the tester presses Send. Each send is printed to the server log as a `FEEDBACK {...}` line, saved as a JSON file under `FEEDBACK_DIR` (default `feedback/`), and, when `FEEDBACK_REPO` (`owner/name`) and `FEEDBACK_GITHUB_TOKEN` (a fine-grained token that can write only that repository's contents) are set, committed to that private repository. That last copy matters on a free instance, which loses its disk when it sleeps.
+After a check, each note asks "Is this right?", and "Rate this check", at the top of the margin, opens a form for a 1 to 5 rating, a comment and the tester's name (optional). Nothing is sent until the tester presses Send. Each send is printed to the server log as a `FEEDBACK {...}` line, saved as a JSON file under `FEEDBACK_DIR` (default `feedback/`), and, when `FEEDBACK_REPO` (`owner/name`) and `FEEDBACK_GITHUB_TOKEN` (a fine-grained token that can write only that repository's contents) are set, committed to that private repository. That last copy matters on a free instance, which loses its disk when it sleeps.
 
 ```bash
 python eval/feedback_report.py path/to/citefix-feedback   # or a saved server log
@@ -170,6 +170,37 @@ A literature review names who did the work ("Chemali et al. demonstrated ..."), 
 ### Early-access years and misspelt authors (December 2)
 
 Claude (AI) went through the small step 1 problems seen in the random papers of November 27, offline from cached lookups (no model calls or OpenAlex credits). Two IEEE papers cited by the year they went online as early access (2016 and 2018) were marked "details differ", because Crossref files them under their printed issues two years later. IEEE's DOIs carry the online year (10.1109/tdsc.2018.2876831), and a cited year from that one up to the record's now counts. A first author that Crossref misspells ("Mihály Hujtera" for Hujter) also made a correct reference "details differ"; a surname of six letters or more that is one letter off now matches, while shorter ones (Zhang, Zhong) must still agree. On all eight test sets (`python eval/regress.py`), exactly these 3 of 1,157 references changed, from suspicious to verified, and all 30 made-up references are still caught. Still open: a StatPearls chapter ("Turner Syndrome. In: StatPearls ... 2022") is not found. PubMed holds it, but StatPearls rewrites its chapters, so today's version has other authors and a later date than the one cited, and matching it needs a rule for such living documents. A group author glued to a surname in a deposit ("TeamKamath") and a Crossref chapter dated to its book's first edition remain as well. Book lookups in Open Library, used since November 27, are now credited on the page, on the classic page and here. 233 offline tests pass.
+
+### Five classmates on the live site (December 2)
+
+Five classmates each ran one check on the live site (version 834bb03), on passages they prepared with two citations each. Among them were a made-up reference and papers cited for what they do not say. They marked all 10 notes:
+
+- **Marks:** 8 right and 2 wrong.
+- **Ratings:** 4, 3, 3, 3 and 3 out of 5, a mean of 3.2.
+- **Names:** the names saved with their feedback end in "(AI)", left over from a template the developer had copied for them. The developer confirmed that the classmates wrote their own marks and comments. `eval/feedback_report.py` therefore counts this round only with `--ai` or `--all`.
+
+The testers of both notes marked wrong wrote that the verdict was right; what was wrong was the text to copy.
+
+- A sentence cited [1, 2], and the rewrite under [2] used a figure that only [2] reports, yet "Copy sentence" ended in "[1, 2]".
+- "Copy reference" for GPT-3 stopped at its 20th author, Hesse, with no sign of the other 11.
+
+The comments found more problems:
+
+- The copied reference named ResNet's conference twice, as OpenAlex stores it.
+- The name field was in Settings, away from the rating; one tester looked under the results first.
+- One sentence citing two papers got two rewrite cards and no word on which to use.
+- A paper the index dates 2013, cited as 2014, looked like another paper.
+
+Each comment also said when the tester would use citefix: a last pass before handing in a thesis, checking figures after experiments, scope words in a literature review, and tidying a reference list.
+
+Changed the same day (#24, live as 1110f2d):
+
+- **Authors:** a copied reference with more than 20 authors lists the first 19, ". . ." and the last, as APA 7 asks.
+- **Venue:** a copied reference names a venue once. Of the 2,887 venue names in the lookup cache, exactly the 6 doubled ones change.
+- **Citation number:** a copied rewrite carries only the number of the paper it was checked against.
+- **Name:** the rating form asks for the name.
+
+The two rewrite cards and the unexplained year are design questions, left open. 236 offline tests pass.
 
 ## Credits
 
