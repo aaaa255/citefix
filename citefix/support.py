@@ -36,6 +36,8 @@ Answer in json, for example:
 REWRITE_SYSTEM = """You check a corrected claim that is to replace a sentence in a manuscript.
 You are given the original sentence, the corrected claim, and the title and abstract of the paper the corrected claim
 would cite. Judge only from the abstract. Do not use anything you remember about the paper.
+When you are also given the paragraph the sentence comes from, use it only to tell what the sentence is about, such as
+an application the sentence itself does not name. It is not evidence for the claim.
 
 Verdicts for the corrected claim:
 - supported: the abstract states the claim or directly implies it.
@@ -57,6 +59,8 @@ Answer in json, for example:
 REPLACE_SYSTEM = """You check a paper suggested as the source of a claim in a manuscript, in place of the paper the claim
 cites now. You are given the sentence the claim comes from, the claim, and the title and abstract of the suggested
 paper. Judge only from the abstract. Do not use anything you remember about the paper.
+When you are also given the paragraph the sentence comes from, use it only to tell what the sentence is about, such as
+an application the sentence itself does not name. It is not evidence for the claim.
 
 Verdicts for the claim:
 - supported: the abstract states the claim or directly implies it.
@@ -104,18 +108,21 @@ def quote_in(quote: str, text: str) -> bool:
 
 def judge_support(claim: str, title: str, abstract: str, year: int | None = None,
                   model: str | None = None, *, original_claim: str | None = None,
-                  suggested_for: str | None = None) -> SupportResult:
+                  suggested_for: str | None = None, context: str | None = None) -> SupportResult:
     """model overrides CITEFIX_JUDGE_MODEL, for comparing judges. original_claim is the sentence that a corrected
     claim is to replace; suggested_for, the sentence in which a suggested paper is to replace the citation. Either
     one also asks whether the corrected claim, or the suggested paper, keeps to that sentence's subject, and the
-    answer is scope_preserved."""
+    answer is scope_preserved. context, the paragraph around that sentence, shows what it is about when the sentence
+    does not say; a plain judgment of the claim does not use it."""
     paper = f"{title} ({year})" if year else title
+    paragraph = f"Paragraph the sentence comes from: {context}\n" if context else ""
     if suggested_for:
         system, subject = REPLACE_SYSTEM, "same_subject"
-        passage = f"Sentence: {suggested_for}\nClaim: {claim}\n\nSuggested paper: {paper}\nAbstract: {abstract}"
+        passage = (f"{paragraph}Sentence: {suggested_for}\nClaim: {claim}\n\n"
+                   f"Suggested paper: {paper}\nAbstract: {abstract}")
     elif original_claim:
         system, subject = REWRITE_SYSTEM, "scope_preserved"
-        passage = (f"Original sentence: {original_claim}\nCorrected claim: {claim}\n\n"
+        passage = (f"{paragraph}Original sentence: {original_claim}\nCorrected claim: {claim}\n\n"
                    f"Cited paper: {paper}\nAbstract: {abstract}")
     else:
         system, subject = SYSTEM, None
