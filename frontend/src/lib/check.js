@@ -22,6 +22,17 @@ export const REFERENCE = {
 export function referenceVerdict(e) {
   return e.unavailable ? REFERENCE.unavailable : REFERENCE[e.verdict] || REFERENCE.suspicious;
 }
+/* Why a found paper's year is not the one the reference gives, when they are a year or two apart: indexes often
+   date a paper by when it went online, and reference lists by the journal issue or proceedings (or the other way
+   round). Testers took the two years for a wrong match. Returns a text key and its values, or null. */
+export function yearNote(e) {
+  const record = e?.paper?.year;
+  const cited = e?.cited_year;
+  if (e?.verdict !== 'verified' || !record || !cited || cited === record || Math.abs(cited - record) > 2) return null;
+  let key = cited > record ? 'note.yearLater' : 'note.yearEarlier';
+  if (e.paper.source === 'openlibrary') key = 'note.yearBook';
+  return { key, params: { cited, record } };
+}
 // Why a citation was not judged against an abstract. After the first three the agent looks for a paper that does
 // support the sentence, so the note is finished by the agent's answer (or by "done" when there is no agent).
 const NOTE = {

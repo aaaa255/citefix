@@ -3,7 +3,7 @@
 import unittest
 from unittest import mock
 
-from citefix.existence import NOT_FOUND, ExistenceResult
+from citefix.existence import NOT_FOUND, VERIFIED, ExistenceResult, Scored
 from citefix.repair import CITED, NONE_FOUND, REVISE, Library, check_submission, search
 from citefix.review import _venue_name, apa_reference, review_passage, split_passage
 from citefix.textutil import parse_reference
@@ -264,6 +264,21 @@ class SplitPassageTest(unittest.TestCase):
         self.assertEqual([kind for kind, _ in events[:3]], ["start", "citations", "reference"])
         self.assertEqual(events[1][1], {"items": []})
         find.assert_not_called()
+
+    def test_the_page_is_told_the_year_the_reference_gives(self):
+        # The index dates this paper by when it went online (2013), the reference by its journal issue (2014).
+        # Testers took the two years for a wrong match, so the page is told both and says why they differ.
+        events = []
+        raw = ("[1] de Linde Leonard, M., Stanley, T. D., & Doucouliagos, H. (2014). Does the UK minimum wage reduce "
+               "employment? A meta-regression analysis. British Journal of Industrial Relations, 52(3), 499-520.")
+        online = Candidate("openalex", "Does the UK Minimum Wage Reduce Employment? A Meta-Regression Analysis", 2013,
+                           ["Megan de Linde Leonard", "T. D. Stanley", "Hristos Doucouliagos"], doi="10.1111/bjir.12031")
+        found = ExistenceResult(raw, parse_reference(raw), VERIFIED, "found", Scored(online, 1.0, "title", True, True))
+        with mock.patch("citefix.review.check_reference", return_value=found), \
+                mock.patch("citefix.review.find_citations"):
+            review_passage("References\n" + raw, emit=lambda kind, data: events.append((kind, data)))
+        reference = next(data for kind, data in events if kind == "reference")
+        self.assertEqual((reference["cited_year"], reference["paper"]["year"]), (2014, 2013))
 
 
 if __name__ == "__main__":

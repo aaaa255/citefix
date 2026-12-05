@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronRight, Search, TriangleAlert, X } from 'lucide-react';
+import { yearNote } from '../../lib/check.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { CaretMark, Clamp, CopyButton, Icon, LayoutContext, LinkButton, Pulse, VerdictIcon } from '../ui.jsx';
 
@@ -31,7 +32,7 @@ export default function Note({ pair, refEvent, hot = false, flash = false, onHot
       {/* The start of the checked sentence, shown where the number alone cannot tell notes apart: on narrow screens,
           where the notes stack below the text, and for a number cited in more than one sentence. */}
       <p className="note-sentence" title={pair.sentence}>{pair.sentence}</p>
-      <SourceLine event={refEvent} />
+      <SourceLine event={refEvent} t={t} explain={reasons} />
       <div className="note-body">
         {parts.map((part, i) => <Part key={i} part={part} pair={pair} demo={demo} t={t} />)}
         {pair.votable && !demo && <Vote pair={pair} onVote={onVote} onWhy={onWhy} t={t} />}
@@ -40,13 +41,17 @@ export default function Note({ pair, refEvent, hot = false, flash = false, onHot
   );
 }
 
-function SourceLine({ event: e }) {
+function SourceLine({ event: e, t, explain }) {
   const paper = e && e.paper && e.verdict !== 'not_found' ? e.paper : null;
+  const year = explain ? yearNote(e) : null;
   return (
-    <p className="note-source" title={paper ? `${paper.short} ${paper.title}` : undefined}>
-      {paper && <>{paper.short.replace(/^\(|\)$/g, '')} · <cite>{paper.title}</cite></>}
-      {e?.verdict === 'suspicious' && !e.unavailable && <span className="warn-text"> · {e.reason}</span>}
-    </p>
+    <>
+      <p className="note-source" title={paper ? `${paper.short} ${paper.title}` : undefined}>
+        {paper && <>{paper.short.replace(/^\(|\)$/g, '')} · <cite>{paper.title}</cite></>}
+        {e?.verdict === 'suspicious' && !e.unavailable && <span className="warn-text"> · {e.reason}</span>}
+      </p>
+      {year && <p className="note-year">{t(year.key, year.params)}</p>}
+    </>
   );
 }
 

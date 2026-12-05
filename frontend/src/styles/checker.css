@@ -163,6 +163,7 @@
 .note-source:empty { display: none; }
 .note-source cite { font-style: italic; }
 .note-source .warn-text { color: var(--query); }
+.note-year { margin: 2px 0 0; color: var(--ink-3); font-size: 12.5px; line-height: 1.45; }
 .note-body > * { margin: 7px 0 0; }
 .evidence { margin: 7px 0 0; padding: 7px 11px; border-radius: 10px; color: var(--ink); font: italic 400 14px/1.5 var(--font-text); background: var(--rule); }
 .evidence.is-ok { background: var(--stet-wash); }
