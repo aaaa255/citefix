@@ -367,14 +367,15 @@ function addPair(item, ref) {
   const said = el('p', 'note-sentence', sentence);
   said.title = sentence;
   const source = el('p', 'note-source');
+  const year = el('p', 'note-year');
   const body = el('div', 'note-body');
-  note.append(head, said, source, body);
+  note.append(head, said, source, year, body);
   note.addEventListener('mouseenter', () => hot(item.index, true));
   note.addEventListener('mouseleave', () => hot(item.index, false));
   ui.notes.append(note);
   requestAnimationFrame(() => requestAnimationFrame(() => note.classList.remove('is-new')));
   const pair = {
-    key, index: item.index, ref, refs: item.refs, sentence, claim: item.claim || item.sentence, note, verdict, source, body,
+    key, index: item.index, ref, refs: item.refs, sentence, claim: item.claim || item.sentence, note, verdict, source, year, body,
     tone: 'pending', done: false, fix: null,
     verdictKey: '', quote: '', suggested: '', failed: false, votable: false, vote: null, why: '', // for feedback
   };
@@ -390,6 +391,17 @@ function showSource(pair, e) {
     pair.source.title = `${e.paper.short} ${e.paper.title}`;
   }
   if (e.verdict === 'suspicious') pair.source.append(el('span', 'warn-text', ` · ${e.reason}`));
+  // Indexes often date a paper by when it went online, a year or two before the issue a reference list gives.
+  const record = e.paper && e.paper.year;
+  const cited = e.cited_year;
+  let why = '';
+  if (e.verdict === 'verified' && record && cited && cited !== record && Math.abs(cited - record) <= 2) {
+    const [online, issue] = cited > record ? [record, cited] : [cited, record];
+    why = e.paper.source === 'openlibrary'
+      ? `Your reference says ${cited}. Probably the same book, in another edition or printing.`
+      : `Your reference says ${cited}. Probably the same paper: it went online in ${online} and came out in a journal issue or proceedings in ${issue}.`;
+  }
+  pair.year.textContent = why;
 }
 
 function setVerdict(pair, tone, label, iconName) {

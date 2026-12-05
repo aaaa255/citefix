@@ -463,8 +463,11 @@ def _check_claim(index: int, cite: dict, number: int, ref: ExistenceResult, repa
 def _reference_event(number: int, ref: ExistenceResult) -> dict:
     # "unavailable": the indexes could not be asked, so the page says the reference could not be checked rather
     # than that its details differ (its verdict stays "suspicious" for pages that do not know this field).
+    # "cited_year": the year the reference gives. An index often dates a paper by when it went online, a year or
+    # two before the journal issue a reference list gives, so the page says why the two years differ.
     return {"number": number, "verdict": ref.verdict, "reason": ref.reason, "unavailable": ref.lookup_unavailable,
-            "paper": paper_info(ref.match.cand if ref.match else None), "has_abstract": bool(ref.abstract)}
+            "paper": paper_info(ref.match.cand if ref.match else None), "has_abstract": bool(ref.abstract),
+            "cited_year": ref.parsed.year}
 
 
 def review_passage(text: str, repair: bool = True, emit: Emit | None = None,
