@@ -201,6 +201,31 @@ Changed the same day (#24, live as 1110f2d):
 
 The two rewrite cards and the unexplained year are design questions, left open. 236 offline tests pass.
 
+### Five classmates re-ran the passages (relayed December 5)
+
+After that day's fixes went live, five classmates ran the five passages of December 2 again, one each (1110f2d; later deploys changed only documentation). They marked all 10 notes. They sent their marks, ratings and comments to the developer directly, not through the page. The developer relayed them on December 5, so they are not in the feedback repository.
+
+- **Marks:** 9 right and 1 wrong (8 and 2 on December 2).
+- **Ratings:** 4, 4, 3, 3 and 4 out of 5, a mean of 3.6 (3.2 on December 2).
+
+They confirmed three of the fixes:
+
+- ResNet's copied reference names its conference once.
+- The copied rewrite under [2] carries only [2].
+- GPT-3's copied reference ends with ". . ." and its last author.
+
+Two problems remain:
+
+- **The year.** A tester again took a paper for a wrong match: the UK minimum-wage paper, cited as 2014, which the index dates 2013. The tester asked which year is the online one and which the issue's.
+  - Changed in #27: when a found paper's year is one or two years from the reference's, the note says which is which.
+  - For example: "Your reference says 2014. Probably the same paper: it went online in 2013 and came out in a journal issue or proceedings in 2014."
+- **A rewrite broader than the study.** The note marked wrong is the rewrite under [2] in the Great Lakes passage.
+  - The rewrite says microplastic pollution has been documented in the surface waters of the Laurentian Great Lakes, but the paper sampled 21 stations. The tester would write "detected in the waters sampled".
+  - This is left open. To keep a study's sampling scope, step 3's prompt would have to change, with a paid evaluation before and after. DeepSeek stood 2.49 CNY above the 40 CNY floor.
+  - The rewrite also follows the paper's own title, and the second check judged it supported.
+
+With #27, 237 offline tests pass.
+
 ## Credits
 
 Records from [OpenAlex](https://openalex.org), [Crossref](https://www.crossref.org), [arXiv](https://arxiv.org) and [Semantic Scholar](https://www.semanticscholar.org), books from [Open Library](https://openlibrary.org), with abstracts also from [PubMed](https://pubmed.ncbi.nlm.nih.gov) (NCBI E-utilities) and [OpenAIRE Graph](https://graph.openaire.eu/). Judgments by [DeepSeek](https://www.deepseek.com) (`deepseek-flash`). The page is built with [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [Motion](https://motion.dev) and [Lucide](https://lucide.dev) icons, and set in the Geist and Literata typefaces, self-hosted from [Fontsource](https://fontsource.org) (the classic page loads Literata from Google Fonts).
