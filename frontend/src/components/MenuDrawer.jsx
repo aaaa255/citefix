@@ -15,7 +15,7 @@ const RESULTS = [
   { value: 10, of: 10, label: 'about.r1' },
   { value: 14, of: 14, label: 'about.r2' },
   { value: 7, of: 7, label: 'about.r3' },
-  { value: 4.2, of: 5, label: 'about.r4', decimals: 1 },
+  { value: 9, of: 10, label: 'about.r4' },
 ];
 
 /* A figure that counts up from zero when it appears. It writes to the DOM directly, never through React state. */
