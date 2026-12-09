@@ -2,6 +2,8 @@
 
 English: [README.md](README.md)
 
+演示视频：https://www.youtube.com/watch?v=otVr4Aktyyc（2 分 45 秒）
+
 ## 部署（Render）
 
 线上地址：https://citefix-g7nq.onrender.com

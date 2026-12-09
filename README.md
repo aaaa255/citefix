@@ -6,6 +6,8 @@ Built for the [Silicon Valley Buildathon](https://silicon-valley-buildathon.devp
 
 **Live demo:** https://citefix-g7nq.onrender.com. It runs on a free Render instance, which sleeps after 15 idle minutes, so the first visit may take about a minute to wake it.
 
+**Demo video:** https://www.youtube.com/watch?v=otVr4Aktyyc (2 min 45 s).
+
 ## Why
 
 Language models write convincing references that do not exist, and real references get attached to sentences they never support. Checking every citation by hand means opening every paper. citefix does the lookup and the reading, and shows its evidence so you can check each verdict yourself.
