@@ -24,7 +24,11 @@ from .textutil import join_wrapped, normalize, parse_reference
 
 Emit = Callable[[str, dict], None]
 
-_HEADING = re.compile(r"^\s*(references|bibliography|works cited|参考文献)\s*[:：]?\s*$", re.IGNORECASE)
+# A thesis template's heading can carry a note in brackets, which the student leaves in:
+# "References (a list of sources cited within the thesis, ...):" or "参考文献（按 GB/T 7714 著录）".
+# Each "\s*" stands before a character it needs, so a long run of spaces is read in one way only.
+_HEADING = re.compile(r"^\s*(references|bibliography|works cited|参考文献)(?:\s*[:：])?(?:\s*[(（][^()（）]*[)）])?"
+                      r"(?:\s*[:：])?\s*$", re.IGNORECASE)
 # The same heading run onto the end of the last sentence, as chat answers sometimes have it:
 # "...remains an open research challenge [5]. References"
 _TRAILING_HEADING = re.compile(r"^(.*[.!?。)\]])\s*(?:references|bibliography|works cited|参考文献)\s*[:：]?\s*$",

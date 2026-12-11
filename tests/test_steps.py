@@ -1,5 +1,6 @@
 """Offline tests for steps 2 and 3 and the passage pipeline (no network, no model calls)."""
 
+import time
 import unittest
 from unittest import mock
 
@@ -229,6 +230,26 @@ class SplitPassageTest(unittest.TestCase):
         body, refs = split_passage("Claim one [1].\n\nReferences\n[1] A. (2020). T.\n\n[2] B. (2021). U.\n")
         self.assertEqual(body, "Claim one [1].")
         self.assertEqual(refs, ["[1] A. (2020). T.", "[2] B. (2021). U."])
+
+    def test_a_heading_with_a_note_in_brackets(self):
+        # Thesis templates put a note after the heading, and students leave it in.
+        for heading in ("References (a list of sources cited within the thesis, including books, journals, articles "
+                        "and websites used to support its arguments): ",
+                        "参考文献（按 GB/T 7714—2015 著录）", "Bibliography (selected)", "References: (APA 7th edition)"):
+            with self.subTest(heading=heading):
+                body, refs = split_passage(f"Claim one [1].\n\n{heading}\n\n[1] A. (2020). T.\n[2] B. (2021). U.")
+                self.assertEqual(body, "Claim one [1].")
+                self.assertEqual(refs, ["[1] A. (2020). T.", "[2] B. (2021). U."])
+
+    def test_a_sentence_that_starts_with_references_is_not_a_heading(self):
+        text = "References (see the list below) follow the appendix [1].\n[1] A. (2020). T."
+        self.assertEqual(split_passage(text), (text, []))
+
+    def test_a_long_run_of_spaces_is_read_at_once(self):
+        # The heading used to try every way of splitting spaces around its colon: 1.2 s for this line.
+        start = time.perf_counter()
+        split_passage("References" + " " * 20_000 + "x")
+        self.assertLess(time.perf_counter() - start, 0.2)
 
     def test_heading_at_the_end_of_the_last_sentence(self):
         body, refs = split_passage("Intro. Claim two [2]. References\n[1] A. (2020). T.\n[2] B. (2021). U.")
